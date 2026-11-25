@@ -624,10 +624,10 @@ const dropLocks = new Map()
 async function withDropLock(guildId, code, fn) {
     const key = `${guildId}:${code}`
     const prev = dropLocks.get(key)
-    if (prev) { try { await prev } catch {} }
     let release
     const mine = new Promise(resolve => { release = resolve })
     dropLocks.set(key, mine)
+    if (prev) { try { await prev } catch {} }
     try {
         return await fn()
     } finally {
@@ -641,7 +641,7 @@ async function fetchDoc(client, guildId, filter) {
     return q?.exec ? await q.exec().catch(() => null) : await q.catch(() => null)
 }
 
-async function createDrop(client, guildId, { amount, maxClaims, durationMin, name, createdBy, kind = "xp", roleId = "", roleName = "", itemId = "", itemName = "", prizes = null, allowedUsers = null, now = Date.now(), boatAvailable = boatEnabled() }) {
+async function createDrop(client, guildId, { amount, maxClaims, durationMin, name, createdBy, kind = "xp", roleId = "", roleName = "", itemId = "", itemName = "", prizes = null, allowedUsers = null, requestKey = null, now = Date.now(), boatAvailable = boatEnabled() }) {
     const errors = validateDropInput({ amount, maxClaims, durationMin, kind, roleId, itemId, prizes, boatAvailable })
     if (errors.length) return { ok: false, errors }
 
@@ -666,7 +666,18 @@ async function createDrop(client, guildId, { amount, maxClaims, durationMin, nam
         prizes,
         allowedUsers,
     })
-    await client.db.update(guildId, { $set: { [`drops.${code}`]: drop } }).exec()
+    if (client.db.model) {
+        const guard={_id:guildId,[`drops.${code}`]:{$exists:false}}
+        const values={[`drops.${code}`]:drop}
+        if(requestKey){guard['dropOperations.'+requestKey]={$exists:false};values['dropOperations.'+requestKey]=code}
+        const result=await client.db.model.collection.updateOne(guard,{$set:values})
+        if(!result.matchedCount && requestKey){
+            const previous=await client.db.model.collection.findOne({_id:guildId},{projection:{['dropOperations.'+requestKey]:1}})
+            const old=previous?.dropOperations?.[requestKey]
+            if(old)return {ok:true,code:old,url:dropPath(guildId,old)}
+        }
+        if(!result.matchedCount)return {ok:false,errors:['La operación cambió. Vuelve a intentarlo.']}
+    } else await client.db.update(guildId, { $set: { [`drops.${code}`]: drop } }).exec()
     return { ok: true, code, drop, url: dropPath(guildId, code) }
 }
 
@@ -849,6 +860,62 @@ async function deleteDrop(client, guildId, code) {
     return { ok: true, drop: doc.drops[code] }
 }
 
+// Los reclamos públicos y las escrituras web comparten proceso y cola por código.
+async function manageDrop(client,guild,actor,method,code,body) {
+    const problem=(status,error)=>({ok:false,status,error})
+    if(!/^[\w-]{12,80}$/.test(String(body.requestId||'')))return problem(400,'Falta la clave de operación.')
+    const requestKey=require('node:crypto').createHash('sha256').update(actor+':'+method+':'+code+':'+body.requestId).digest('hex')
+    const store=client.db.model.collection
+    const reply=code=>({ok:true,code,url:dropUrl(guild,code),panel:managementUrl(guild,code)})
+    const old=await store.findOne({_id:guild},{projection:{['dropOperations.'+requestKey]:1}})
+    if(old?.dropOperations?.[requestKey])return reply(old.dropOperations[requestKey])
+    const reserved=body.reserved
+    if(reserved!==undefined && (!Array.isArray(reserved)||reserved.length>LIMITS.allowedMax||reserved.some(id=>typeof id!=='string'||!/^\d{17,20}$/.test(id))))return problem(400,'Reservas no válidas.')
+    const allow=reserved===undefined?undefined:normalizeAllowedUsers([...new Set(reserved)].map(id=>({id,name:id})))
+    const reward=body.reward, name=sanitizeName(body.name)
+    const maxClaims=Number(body.maxClaims)
+    if(method!=='DELETE' && (!name || !Number.isInteger(maxClaims) || maxClaims<1 || maxClaims>LIMITS.usesMax || (allow?.length||0)>maxClaims))return problem(400,'Revisa el nombre, el cupo y las reservas.')
+    if(method==='POST') {
+        if(!reward)return problem(400,'Selecciona un premio.')
+        const result=await createDrop(client,guild,{kind:reward.kind,amount:reward.amount,roleId:reward.roleId,roleName:reward.roleName,itemId:reward.itemId,itemName:reward.itemName,name,maxClaims,durationMin:Number(body.durationMin),createdBy:actor,allowedUsers:allow,requestKey})
+        return result.ok?reply(result.code):problem(400,result.errors.join('. '))
+    }
+    return withDropLock(guild,code,async()=>{
+        const p='drops.'+code, current=await store.findOne({_id:guild},{projection:{[p]:1,['dropOperations.'+requestKey]:1}})
+        if(current?.dropOperations?.[requestKey])return reply(code)
+        const drop=current?.drops?.[code]
+        if(!drop)return problem(404,'Drop no disponible.')
+        if(!Number.isSafeInteger(body.revision)||Number(drop.revision||0)!==body.revision)return problem(409,'El drop ha cambiado. Compara tu edición.')
+        const claims=drop.claims||[]
+        const filter={_id:guild,[p]:{$exists:true},[p+'.revision']:body.revision===0?{$in:[null,0]}:body.revision,[p+'.claims']:drop.claims??null}
+        const values={['dropOperations.'+requestKey]:code}
+        let update
+        if(method==='DELETE'){
+            if(body.confirm!==true)return problem(400,'Confirma la eliminación.')
+            values['dropHistory.'+code]={...drop,deletedBy:actor,deletedAt:Date.now()}
+            update={$unset:{[p]:''},$set:values}
+        } else {
+            if(maxClaims<claims.length)return problem(409,'Ya se han consumido más usos que el cupo solicitado.')
+            if(reward && claims.length)return problem(409,'El premio ya tiene reclamaciones.')
+            if(reward){
+                const errors=validateDropInput({...reward,maxClaims,durationMin:LIMITS.durationMin})
+                if(errors.length)return problem(400,errors.join('. '))
+                for(const k of ['kind','amount','roleId','roleName','itemId','itemName'])values[p+'.'+k]=reward[k]??(k==='amount'?0:'')
+                values[p+'.prizes']=null
+            }
+            if(body.expiresAt!==undefined) {
+                if(!Number.isSafeInteger(body.expiresAt)||body.expiresAt<=Date.now()||body.expiresAt>Date.now()+LIMITS.durationMax*60000)return problem(400,'Elige una caducidad futura dentro de 30 días.')
+                values[p+'.expiresAt']=body.expiresAt
+            }
+            values[p+'.name']=name;values[p+'.maxClaims']=maxClaims
+            if(allow)values[p+'.allow']=allow
+            update={$set:values,$inc:{[p+'.revision']:1}}
+        }
+        const result=await store.updateOne(filter,update)
+        return result.matchedCount?reply(code):problem(409,'Una reclamación o edición cambió el drop. Vuelve a consultarlo.')
+    })
+}
+
 function listDrops(doc, now = Date.now()) {
     return Object.entries(doc?.drops || {}).map(([code, drop]) => ({
         code,
@@ -860,6 +927,7 @@ function listDrops(doc, now = Date.now()) {
 }
 
 module.exports = {
+    manageDrop,
     CODE_LENGTH,
     CODE_ALPHABET,
     MAIN_GUILD_ID,

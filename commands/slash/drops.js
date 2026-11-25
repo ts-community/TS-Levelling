@@ -1,3 +1,4 @@
+const Staff = require('../../classes/DropStaff')
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MessageFlags, ModalBuilder, SeparatorBuilder, SeparatorSpacingSize, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder } = require("discord.js")
 const Drops = require("../../classes/Drops.js")
 
@@ -585,7 +586,7 @@ async function applyReserve(client, guildId, code, users) {
     const before = Array.isArray(drop.allow) ? drop.allow : []
     const clean = Drops.normalizeAllowedUsers([...before, ...(Array.isArray(users) ? users : [])])
     const bump = Math.min(Drops.LIMITS.usesMax, clean.length + foreignClaims(drop, clean))
-    await client.db.update(guildId, { $set: { [`drops.${code}.allow`]: clean, [`drops.${code}.maxClaims`]: bump } }).exec()
+    await client.db.update(guildId, { $set: { [`drops.${code}.allow`]: clean, [`drops.${code}.maxClaims`]: bump },$inc:{[`drops.${code}.revision`]:1} }).exec()
     return { ok: true, added: clean.length - before.length, total: clean.length, bump }
 }
 
@@ -597,13 +598,13 @@ async function applyAllowRemove(client, guildId, code, userId) {
     const allow = (Array.isArray(drop.allow) ? drop.allow : []).filter(u => String(u?.id) !== String(userId))
     const $set = { [`drops.${code}.allow`]: allow }
     if (allow.length) $set[`drops.${code}.maxClaims`] = Math.min(Drops.LIMITS.usesMax, allow.length + foreignClaims(drop, allow))
-    await client.db.update(guildId, { $set }).exec()
+    await client.db.update(guildId, { $set, $inc:{[`drops.${code}.revision`]:1} }).exec()
     return allow
 }
 
 // Hace el drop público de nuevo (borra los reservados).
 async function applyOpenAll(client, guildId, code) {
-    await client.db.update(guildId, { $set: { [`drops.${code}.allow`]: [] } }).exec()
+    await client.db.update(guildId, { $set: { [`drops.${code}.allow`]: [] },$inc:{[`drops.${code}.revision`]:1} }).exec()
     return true
 }
 
@@ -635,7 +636,13 @@ module.exports = {
         const isManager = tools.canManageServer(int.member, db.settings.manualPerms)
         const sub = int.options.getSubcommand(false)
         // Permisos: solo gestores. El resto: gestores o roles de la DB.
-        if (sub === "permisos") {
+        const panelPolicy=Staff.active(int.guildId || int.guild?.id)
+        let manage=true
+        if(panelPolicy){
+            const rank=await Staff.rank(int.user.id)
+            manage=rank.manage
+            if(!rank.read || sub==='permisos' || sub!=='mostrar' && !manage)return int.reply({content:'Permiso insuficiente en TS.',ephemeral:true})
+        } else if (sub === "permisos") {
             if (!isManager) return tools.warn("*notMod")
         } else {
             const canUse = isManager || Drops.canUseDrops({ isManager: false, memberRoles: int.member?.roles?.cache, settings: db.settings })
@@ -644,8 +651,8 @@ module.exports = {
         if (!db.settings.enabled) return tools.warn("*xpDisabled")
 
         // Defer inmediato: las llamadas a la BD y a UnbelievaBoat tardan.
-        await int.deferReply().catch(() => {})
-        if (sub === "mostrar") return module.exports.runList(client, int, tools, {})
+        await int.deferReply(panelPolicy ? {ephemeral:true} : {}).catch(() => {})
+        if (sub === "mostrar") return module.exports.runList(client, int, tools, manage)
         if (sub === "eliminar") return module.exports.runDelete(client, int, tools)
         if (sub === "permisos") return module.exports.runPermiso(client, int, tools)
         return module.exports.runCreate(client, int, tools, db)
@@ -689,7 +696,7 @@ module.exports = {
         // Modal + espera del envío. showModal ya reconoce la interacción.
         const askModal = async (i, modalId, modal) => {
             try { await i.showModal(modal) } catch { return null }
-            try { return await i.awaitModalSubmit({ filter: s => s.customId === modalId && s.user.id === authorId, time: 120000 }) }
+            try { const sub=await i.awaitModalSubmit({filter:s=>s.customId===modalId && s.user.id===authorId,time:120000}); return await Staff.guard(sub)?sub:null }
             catch { return null }
         }
         const errorReply = (sub, content) => sub.reply({ content, ephemeral: true }).catch(() => {})
@@ -703,6 +710,7 @@ module.exports = {
 
         collector.on("collect", async i => {
             if (i.user.id !== authorId) return tools.denyButton(i, "drops")
+            if(!await Staff.guard(i))return
             const id = i.customId
             if (busy) return i.deferUpdate().catch(() => {})
 
@@ -891,6 +899,16 @@ module.exports = {
         }
         const drop = drops[code]
         try {
+            if(Staff.active(guildId)){
+                const confirm=new ButtonBuilder().setCustomId('confirm:'+int.id).setLabel('Confirmar eliminación').setStyle(ButtonStyle.Danger)
+                const msg=await int.editReply({content:'¿Eliminar '+drop.name+'?',components:[new ActionRowBuilder().addComponents(confirm)]})
+                const pressed=await msg.awaitMessageComponent({filter:i=>i.customId==='confirm:'+int.id && i.user.id===int.user.id,time:60000}).catch(()=>null)
+                if(!pressed)return int.editReply({content:'Eliminación caducada.',components:[]})
+                if(!await Staff.guard(pressed))return
+                await pressed.deferUpdate()
+                const done=await Drops.manageDrop(client,guildId,int.user.id,'DELETE',code,{requestId:int.id,revision:drop.revision||0,confirm:true})
+                return int.editReply({content:done.ok?'Drop eliminado.':done.error,components:[]})
+            }
             await Drops.deleteDrop(client, guildId, code)
         } catch (e) {
             console.error("[drops:eliminar]", e?.message)
@@ -910,7 +928,7 @@ module.exports = {
     },
 
     // ─── /drops mostrar ───
-    async runList(client, int, tools) {
+    async runList(client, int, tools, manage=true) {
         const base = Drops.dropsBaseUrl(tools.WEBSITE)
         const guildId = int.guild.id
         const authorId = int.user.id
@@ -918,13 +936,27 @@ module.exports = {
         const fetchRows = async () => {
             const doc = await client.db.fetch(guildId, ["drops"]).exec().catch(() => null)
             // Solo los no expirados; los agotados salen tachados.
-            return Drops.listDrops(doc).filter(r => !r.expired)
+            return Drops.listDrops(doc).filter(r => Staff.active(guildId) || !r.expired)
         }
         let currentRows = await fetchRows()
         let selected = null
         const render = () => {
             const fresh = selected ? currentRows.find(r => r.code === selected) : null
             if (selected && !fresh) selected = null
+            if(!manage){
+                const container=new ContainerBuilder().setAccentColor(ACCENT)
+                container.addTextDisplayComponents(textBuilder(fresh?'## '+fresh.drop.name:'## Drops del servidor'))
+                if(fresh){
+                    const d=fresh.drop
+                    addPrizesBlock(container,dropPrizeLines(d,tools))
+                    container.addTextDisplayComponents(textBuilder(fresh.claimed+'/'+d.maxClaims+' reclamaciones · '+(fresh.expired?'Caducado':fresh.left?'Activo':'Agotado')+' · '+shortDate(d.expiresAt)+'\n[Consultar reclamaciones]('+Drops.managementUrl(guildId,fresh.code)+')'))
+                } else {
+                    const lines=currentRows.slice(0,25).map(r=>'- ['+r.drop.name+']('+Drops.managementUrl(guildId,r.code)+') · '+r.claimed+'/'+r.drop.maxClaims)
+                    container.addTextDisplayComponents(textBuilder(lines.join('\n')||'Sin drops.'))
+                }
+                if(currentRows.length)container.addActionRowComponents(new ActionRowBuilder().addComponents(buildInspectMenu(currentRows,selected)))
+                return container
+            }
             return fresh
                 ? buildDropDetailContainer(currentRows, fresh, base, guildId, tools)
                 : buildDropsListContainer(currentRows, base, guildId, tools)
@@ -951,7 +983,7 @@ module.exports = {
             try {
                 submitted = await buttonInt.awaitModalSubmit({ filter: i => i.customId === modalId && i.user.id === authorId, time: 120000 })
             } catch { submitted = null }
-            if (!submitted) return
+            if (!submitted || !await Staff.guard(submitted)) return
             let raw = ""
             try { raw = submitted.fields.getTextInputValue("amount") } catch { raw = "" }
             const parsed = parseModalAmount(raw, isUses ? USES_BOUNDS : HOURS_BOUNDS)
@@ -978,9 +1010,9 @@ module.exports = {
                     if (total > Drops.LIMITS.usesMax) {
                         return submitted.followUp({ content: `Se pasaría del máximo (${tools.commafy(Drops.LIMITS.usesMax)} usos).`, ephemeral: true }).catch(() => {})
                     }
-                    await client.db.update(guildId, { $set: { [`drops.${code}.maxClaims`]: total } }).exec()
+                    await client.db.update(guildId, { $set: { [`drops.${code}.maxClaims`]: total }, $inc:{[`drops.${code}.revision`]:1} }).exec()
                 } else {
-                    await client.db.update(guildId, { $set: { [`drops.${code}.expiresAt`]: Number(drop.expiresAt) + parsed.value * 3600 * 1000 } }).exec()
+                    await client.db.update(guildId, { $set: { [`drops.${code}.expiresAt`]: Number(drop.expiresAt) + parsed.value * 3600 * 1000 }, $inc:{[`drops.${code}.revision`]:1} }).exec()
                 }
                 selected = code
                 await refresh(submitted)
@@ -999,7 +1031,7 @@ module.exports = {
             try {
                 submitted = await buttonInt.awaitModalSubmit({ filter: i => i.customId === modalId && i.user.id === authorId, time: 120000 })
             } catch { submitted = null }
-            if (!submitted) return
+            if (!submitted || !await Staff.guard(submitted)) return
             let raw = ""
             try { raw = submitted.fields.getTextInputValue("value") } catch { raw = "" }
             const ids = parseAllowedInput(raw)
@@ -1025,6 +1057,11 @@ module.exports = {
         collector.on("collect", async interaction => {
             if (!interaction.isStringSelectMenu() && !interaction.isButton()) return
             if (interaction.user.id !== authorId) return tools.denyButton(interaction, "drops")
+            if(Staff.active(guildId)){
+                const rank=await Staff.rank(interaction.user.id)
+                manage=rank.manage
+                if(!rank.read || interaction.customId!==MENU_ID && !manage)return interaction.reply({content:'Permiso insuficiente en TS.',ephemeral:true})
+            }
             // Los botones con modal se abren sin defer (showModal ya reconoce).
             if (interaction.isButton()) {
                 const [prefix, action, code] = String(interaction.customId || "").split(":")
@@ -1054,7 +1091,17 @@ module.exports = {
                 } else if (interaction.isButton()) {
                     const [prefix, action, code] = id.split(":")
                     if (prefix === BTN_PREFIX && action === BTN_DEL) {
-                        await Drops.deleteDrop(client, guildId, code)
+                        if(Staff.active(guildId)){
+                            const row=currentRows.find(r=>r.code===code)
+                            if(!row)return
+                            const ask=new ButtonBuilder().setCustomId('delete:'+interaction.id).setLabel('Confirmar eliminación').setStyle(ButtonStyle.Danger)
+                            const msg=await interaction.followUp({content:'¿Eliminar '+row.drop.name+'?',components:[new ActionRowBuilder().addComponents(ask)],ephemeral:true,fetchReply:true})
+                            const pressed=await msg.awaitMessageComponent({filter:i=>i.user.id===authorId && i.customId==='delete:'+interaction.id,time:60000}).catch(()=>null)
+                            if(!pressed || !await Staff.guard(pressed))return
+                            const result=await Drops.manageDrop(client,guildId,authorId,'DELETE',code,{requestId:pressed.id,confirm:true,revision:row.drop.revision||0})
+                            await pressed.update({content:result.ok?'Drop eliminado.':result.error,components:[]})
+                            if(!result.ok)return
+                        } else await Drops.deleteDrop(client, guildId, code)
                         selected = null
                         await refresh(interaction)
                     } else if (prefix === BTN_PREFIX && action === BTN_OPEN) {
@@ -1115,7 +1162,7 @@ module.exports = {
             const guildId = int.guildId || int.guild?.id
             if (!focused || !guildId || focused.name !== "drop") return int.respond([])
             const doc = await client.db.fetch(guildId, ["drops", "settings.dropRoles"]).exec().catch(() => null)
-            const allowed = Drops.canUseDrops({
+            const allowed = Staff.active(guildId) ? (await Staff.rank(int.user.id)).manage : Drops.canUseDrops({
                 isManager: !!int.memberPermissions?.has("ManageGuild"),
                 memberRoles: int.member?.roles?.cache,
                 settings: doc?.settings || {},

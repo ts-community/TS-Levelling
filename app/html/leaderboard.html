@@ -152,6 +152,7 @@
         }
     </style>
     <link href="/css/theme.css?v=50" type="text/css" rel="stylesheet">
+<!--levels-navigation-->
 </head>
 <body>
     <div id="bgBlur"></div>
@@ -186,27 +187,27 @@
         <div class="lbSidebar">
         <div class="lbSidebarNav">
             <p class="navSection">Niveles</p>
-            <button class="lbNavItem selectedlb" box="leaderboard">
+            <a href="/clasificacion" class="lbNavItem selectedlb" box="leaderboard">
                 <svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="12" width="5" height="9" rx="1.5"></rect><rect x="9.5" y="7" width="5" height="14" rx="1.5"></rect><rect x="16" y="3" width="5" height="18" rx="1.5"></rect></svg>
                 <span>Clasificación</span>
-            </button>
-            <button class="lbNavItem" box="rank" id="yourrank">
+            </a>
+            <a href="/rango" class="lbNavItem" box="rank" id="yourrank">
                 <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1c0-4.4 3.6-8 8-8s8 3.6 8 8v1H4z"></path></svg>
                 <span>Tu Rango</span>
-            </button>
-            <button class="lbNavItem" box="records">
+            </a>
+            <a href="/records" class="lbNavItem" box="records">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 0 1 5 5v1h2a1 1 0 0 1 1 1c0 2.4-1.6 4.4-3.8 4.9A5.03 5.03 0 0 1 13 16.9V19h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-2.1a5.03 5.03 0 0 1-3.2-3 5.5 5.5 0 0 1-3.8-4.9 1 1 0 0 1 1-1h2V7a5 5 0 0 1 5-5zM5 9c.2 1.1.9 2 1.9 2.5A7 7 0 0 1 6.5 9H5zm12.5 0h-1.4a7 7 0 0 1-.4 2.5C16.6 11 17.3 10.1 17.5 9z"></path></svg>
                 <span>Tus Records</span>
-            </button>
+            </a>
             <div class="lbSidebarSep" role="separator"></div>
-            <button class="lbNavItem" box="roles">
+            <a href="/recompensas" class="lbNavItem" box="roles">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"></path></svg>
                 <span>Recompensas</span>
-            </button>
-            <button class="lbNavItem" box="levels">
+            </a>
+            <a href="/niveles" class="lbNavItem" box="levels">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z" fill="currentColor" stroke="none"></path><path d="M2 12l10 5 10-5"></path><path d="M2 17l10 5 10-5"></path></svg>
                 <span>Todos los Niveles</span>
-            </button>
+            </a>
             <div class="adminNav" style="display: none">
                 <p class="navSection">Administración</p>
                 <a class="lbNavItem adminLink" data-tab="server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg><span>Resumen</span></a>
@@ -248,8 +249,8 @@
 
         <div class="lbContent">
         <div id="lbPageHeader">
-            <div class="lbHeadText"><h1 id="serverName" class="heading-gradient"></h1>
-            <p id="serverMembers"></p></div>
+            <div class="lbHeadText"><h1 id="serverName" class="heading-gradient"><!--levels-heading--></h1>
+            <p id="serverMembers"><!--levels-summary--></p></div>
             <h2 style="color: #ff5555; margin: 0px 0px 15px 0px; text-align: center; display: none" id="notInServerWarning">¡No estás en este servidor!</h2>
             <button id="bigLoginBtn" onclick="loginButton()" style="display: none; background: linear-gradient(135deg, var(--polarisgreen), var(--emojiblue)); color: #0b1210; width: 350px; margin-bottom: 30px; margin-top: 10px; font-size: 20px; height: 50px; border-radius: 999px;">Inicia sesión para ver tus estadísticas</button>
         </div>
@@ -709,15 +710,27 @@ const slugToBox = Object.fromEntries(Object.entries(tabInfo).map(([box, info]) =
 const escapeHeaderText = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
 const formatBrandName = (value) => escapeHeaderText(value).replace(/\bBrawl\b/g, '<span class="brandAccent">Brawl</span>')
 
+const searchPages = JSON.parse(document.getElementById('levels-navigation').textContent)
 function updateHeaderTitle(box) {
+    const path = '/' + tabInfo[box].slug
+    const [title,description] = searchPages[path]
+    const canonical = 'https://niveles.tscomunity.es' + path
     if (box == "leaderboard") {
-        $('#serverName').html(formatBrandName(guildName))
+        $('#serverName').html(formatBrandName(guildName || title))
         $('#serverMembers').show()
     } else {
         $('#serverName').text(tabInfo[box].label)
         $('#serverMembers').hide()
     }
-    document.title = guildName ? `${tabInfo[box].label} - ${guildName}` : tabInfo[box].label
+    document.title = title + ' - TS Community Brawl'
+    $('link[rel="canonical"]').attr('href', canonical)
+    $('meta[property="og:url"]').attr('content', canonical)
+    $('meta[property="og:title"],meta[name="twitter:title"]').attr('content', document.title)
+    $('meta[name="description"],meta[property="og:description"],meta[name="twitter:description"]').attr('content', description)
+    const element = document.getElementById('levels-schema')
+    const graph = JSON.parse(element.textContent)
+    Object.assign(graph['@graph'][1], {name:title,url:canonical,description})
+    element.textContent = JSON.stringify(graph)
 }
 
 let pathParts = window.location.pathname.split("/").filter(Boolean)
@@ -1506,7 +1519,7 @@ Fetch(lbURL(1)).then(async data => {
         $('#roleList').remove()
         if (data.settings.leaderboard.hideRoles) {
             $('#noRewardRoles').text("¡Los roles de recompensa están ocultos en este servidor!")
-            $('.lbSidebar').find("button[box='roles']").hide()
+            $('.lbSidebar').find(".lbNavItem[box='roles']").hide()
         }
     }
 
@@ -1948,7 +1961,9 @@ $(document).on('click', '.statMenuBtn', function() {
     }
 })
 
-$('.lbNavItem:not(.adminLink):not(.webLink)').click(function() {
+$('.lbNavItem[box]').click(function(event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return
+    event.preventDefault()
     let box = $(this).attr('box')
     currentBox = box
     updateLeaderboardTop()

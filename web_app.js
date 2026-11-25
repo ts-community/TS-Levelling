@@ -37,6 +37,7 @@ app.use(cookieParser());
 app.use(express.json({ limit: '20mb' }));  // keeping the limit pretty high for json imports, some servers are like 10+ megabytes
 app.use(timeout('20s'));
 app.set('json spaces', 2)
+require('./classes/DropStaff').register(app,client)
 
 require('express-async-errors') // why is this NEEDED (actually malding)
 
@@ -91,21 +92,7 @@ function assetVersion(urlPath) {
 const FONT_PRELOADS = ["inter-latin-wght-normal", "lilita-one-latin-400-normal"]
     .map(f => `<link rel="preload" href="/assets/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join("\n    ")
 const pageCache = new Map() // nombre -> { html, mtime, at }
-const { applyPageMeta } = require('./app/page-meta')
-const routeMeta = {
-    '/': ['Sistema de niveles', 'Sube de nivel, gana experiencia y descubre tu progreso en TS Community Brawl.', true],
-    '/clasificacion': ['Clasificación', 'Consulta la clasificación de XP, mensajes y actividad de la comunidad.', true],
-    '/rango': ['Tu rango', 'Consulta tu nivel, posición y progreso de XP en el servidor de Discord.', true],
-    '/recompensas': ['Recompensas', 'Descubre los roles que puedes desbloquear al subir de nivel en Discord.', true],
-    '/niveles': ['Todos los niveles', 'Explora los niveles del servidor y cuánta experiencia necesitas para alcanzarlos.', true],
-    '/records': ['Tus récords', 'Consulta tus mejores marcas y los retos que puedes completar en la comunidad.', true],
-    '/ajustes': ['Ajustes', 'Panel de gestión del sistema de niveles de TS Community Brawl.'],
-    '/404': ['Página no encontrada', 'La página solicitada no está disponible.'],
-}
-function withPageMeta(html, route) {
-    const [title, description, index] = routeMeta[route]
-    return applyPageMeta(html, { title, description, index, url: new URL(route, siteURL).href })
-}
+const { withPageMeta, registerSearchRoutes } = require('./app/page-meta')
 function renderPage(name) {
     let file = path.join(__dirname, `app/html/${name}.html`)
     let mtime = fs.statSync(file).mtimeMs
@@ -191,6 +178,9 @@ app.use(function(req, res, next) {
 // subdominio al mismo puerto en nginx (ver drops.tscomunity.es.nginx).
 app.use(function(req, res, next) {
     const dropsHost = Drops.dropsHostname()
+    if (req.hostname === dropsHost || /^\/(api|internal|auth|discord|logout|ajustes|drop|easteregg)(\/|$)/i.test(req.path) || /^\/\d{10,30}\/[A-Z0-9]{6,12}\/?$/i.test(req.path)) {
+        res.set('X-Robots-Tag','noindex, nofollow')
+    }
     if (!dropsHost || req.hostname !== dropsHost) return next()
     if (/^\/(drop|discord|auth)(\/|$)/.test(req.path)) return next()
     // Ruta corta de drops: /<servidor>/<CODIGO>.
@@ -201,8 +191,9 @@ app.use(function(req, res, next) {
     return res.redirect(`${siteURL}${req.originalUrl}`)
 })
 
+registerSearchRoutes(app)
 // Ya no hay selector de servidores: /servers lleva directo a la clasificación
-app.get("/servers", (req, res) => res.redirect("/clasificacion"))
+app.get("/servers", (req, res) => res.redirect(301,"/clasificacion"))
 // La web ya es solo de TS Community Brawl: las rutas no llevan el ID del servidor y van en español.
 const LB_PAGES = ["clasificacion", "rango", "recompensas", "niveles", "records"]
 app.get(LB_PAGES.map(p => "/" + p), (req, res) => sendPage(res, "leaderboard", req.path.toLowerCase().replace(/\/$/, "")))
