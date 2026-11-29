@@ -1,4 +1,4 @@
-const { MessageFlags, PermissionFlagsBits } = require("discord.js")
+const { PermissionFlagsBits } = require("discord.js")
 const config = require("../../config.json")
 const Drops = require("../../classes/Drops.js")
 
@@ -267,7 +267,7 @@ async run(client, int, tools) {
 
     if (action === "guardar") {
         await tools.fetchSettings().catch(() => null)
-        await int.deferReply({ flags: MessageFlags.Ephemeral })
+        await int.deferReply()
         const progress = makeProgress(text => int.editReply({ content: text }))
         try {
             const result = await saveBackup(client, int.guild, int.user.id, progress)
@@ -295,7 +295,6 @@ async run(client, int, tools) {
         return tools.createConfirmationButtons({
             message: {
                 content: `♻️ ¿Restaurar **${tools.commafy(count)}** miembros desde el respaldo${savedAt}?\nSe pondrán sus monedas y sus roles de income guardados y se quitarán los roles del evento de economía.`,
-                flags: MessageFlags.Ephemeral,
             },
             buttons: ["Restaurar", "Cancelar"],
             secs: 30,
@@ -329,7 +328,6 @@ async run(client, int, tools) {
         return tools.createConfirmationButtons({
             message: {
                 content: `🧹 ¿Poner a **${tools.commafy(amount)}** las monedas de todos los usuarios de la API y quitar los roles de income a todo el mundo?`,
-                flags: MessageFlags.Ephemeral,
             },
             buttons: ["Reiniciar", "Cancelar"],
             secs: 30,
