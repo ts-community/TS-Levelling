@@ -926,6 +926,68 @@ function listDrops(doc, now = Date.now()) {
     })).sort((a, b) => (a.drop.expiresAt || 0) - (b.drop.expiresAt || 0))
 }
 
+// --- Respaldo/restauración de economía (/income) ---
+// Petición JSON a la API de UnbelievaBoat con reintento si devuelve 429.
+// Respeta el retry_after que manda la API para no machacar el rate limit.
+async function boatJson(url, options = {}, fetchImpl = fetch, attempts = 5) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+        const res = await fetchImpl(url, {
+            ...options,
+            headers: { ...boatHeaders(), ...(options.headers || {}) },
+            signal: AbortSignal.timeout(15000),
+        })
+        if (res.status === 429) {
+            const body = await res.json().catch(() => ({}))
+            const wait = Math.max(500, Number(body.retry_after) || 1000)
+            await new Promise(resolve => setTimeout(resolve, wait + 250))
+            continue
+        }
+        if (!res.ok) {
+            const error = new Error(`boat-${res.status}`)
+            error.status = res.status
+            throw error
+        }
+        return res.json().catch(() => ({}))
+    }
+    throw new Error("boat-rate-limit")
+}
+
+// Todos los usuarios con saldo en UnbelievaBoat (leaderboard paginada).
+// Devuelve [{ user_id, cash, bank, total, rank }]. Lanza si la API falla.
+async function fetchBoatLeaderboardAll(guildId, { limit = 1000, sort = "total", fetchImpl = fetch } = {}) {
+    if (!boatEnabled()) throw new Error("boat-disabled")
+    const all = []
+    let page = 1
+    let totalPages = 1
+    do {
+        const query = `limit=${encodeURIComponent(limit)}&page=${page}&sort=${encodeURIComponent(sort)}`
+        const data = await boatJson(
+            `https://unbelievaboat.com/api/v1/guilds/${encodeURIComponent(guildId)}/users?${query}`,
+            {},
+            fetchImpl,
+        )
+        const users = Array.isArray(data?.users) ? data.users : (Array.isArray(data) ? data : [])
+        all.push(...users)
+        totalPages = Math.max(1, Number(data?.total_pages) || 1)
+        page++
+    } while (page <= totalPages)
+    return all
+}
+
+// Fija el saldo TOTAL del usuario (todo al banco, cash a 0). Lanza si falla.
+async function setBoatBalance(guildId, userId, amount, reason = "Income", fetchImpl = fetch) {
+    if (!boatEnabled()) throw new Error("boat-disabled")
+    const total = Math.min(2147483647, Math.max(0, Math.round(Number(amount) || 0)))
+    return boatJson(
+        `https://unbelievaboat.com/api/v1/guilds/${encodeURIComponent(guildId)}/users/${encodeURIComponent(userId)}`,
+        {
+            method: "PUT",
+            body: JSON.stringify({ cash: 0, bank: total, reason: String(reason).slice(0, 64) }),
+        },
+        fetchImpl,
+    )
+}
+
 module.exports = {
     manageDrop,
     CODE_LENGTH,
@@ -951,6 +1013,8 @@ module.exports = {
     addBoatCoins,
     getBoatBalance,
     boatBalanceTotal,
+    fetchBoatLeaderboardAll,
+    setBoatBalance,
     grantDropRole,
     revokeDropRole,
     COIN_PRESETS,
