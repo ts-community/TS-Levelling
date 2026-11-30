@@ -13,7 +13,7 @@ test('el sitemap contiene las seis páginas públicas con títulos, canónicas y
     await once(server, 'listening')
     t.after(() => server.close())
     const local = 'http://127.0.0.1:' + server.address().port
-    assert.match(await (await fetch(local+'/robots.txt')).text(), /Sitemap: https:\/\/niveles\.tscomunity\.es\/sitemap\.xml/)
+    assert.match(await (await fetch(local+'/robots.txt')).text(), /Sitemap: https:\/\/niveles\.tscommunity\.es\/sitemap\.xml/)
     const response = await fetch(local+'/sitemap.xml')
     assert.match(response.headers.get('content-type'), /application\/xml/)
     const xml = await response.text()

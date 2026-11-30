@@ -1,5 +1,5 @@
 server {
-    server_name niveles.tscomunity.es;
+    server_name niveles.tscommunity.es;
 
     location / {
         client_max_body_size 25m;
@@ -15,21 +15,21 @@ server {
 
     listen [::]:443 ssl; # managed by Certbot
     listen 443 ssl; # managed by Certbot
-    ssl_certificate /etc/letsencrypt/live/niveles.tscomunity.es/fullchain.pem; # managed by Certbot
-    ssl_certificate_key /etc/letsencrypt/live/niveles.tscomunity.es/privkey.pem; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/niveles.tscommunity.es/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/niveles.tscommunity.es/privkey.pem; # managed by Certbot
     include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
 
 }
 server {
-    if ($host = niveles.tscomunity.es) {
+    if ($host = niveles.tscommunity.es) {
         return 301 https://$host$request_uri;
     } # managed by Certbot
 
 
     listen 80;
     listen [::]:80;
-    server_name niveles.tscomunity.es;
+    server_name niveles.tscommunity.es;
     return 404; # managed by Certbot
 
 

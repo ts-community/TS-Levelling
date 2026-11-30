@@ -302,15 +302,15 @@ test("role drops validate role and grant via granter", async () => {
 test("dropPath usa ruta corta con subdominio y completa sin él", async () => {
     await withConfigHost("", () => {
         assert.equal(Drops.dropPath("g", "ABC123"), "/drop/g/ABC123")
-        assert.equal(Drops.dropsBaseUrl("https://niveles.tscomunity.es"), "https://niveles.tscomunity.es")
-        assert.equal(Drops.dropUrl("g", "ABC123", "https://niveles.tscomunity.es"), "https://niveles.tscomunity.es/drop/g/ABC123")
+        assert.equal(Drops.dropsBaseUrl("https://niveles.tscommunity.es"), "https://niveles.tscommunity.es")
+        assert.equal(Drops.dropUrl("g", "ABC123", "https://niveles.tscommunity.es"), "https://niveles.tscommunity.es/drop/g/ABC123")
     })
-    await withConfigHost("drops.tscomunity.es", () => {
+    await withConfigHost("drops.tscommunity.es", () => {
         assert.equal(Drops.dropPath("g", "ABC123"), "/g/ABC123")
-        assert.equal(Drops.dropsBaseUrl("https://niveles.tscomunity.es"), "https://drops.tscomunity.es")
+        assert.equal(Drops.dropsBaseUrl("https://niveles.tscommunity.es"), "https://drops.tscommunity.es")
         // Servidor principal: enlace ultracorto sin ID; el resto, con ID.
-        assert.equal(Drops.dropUrl(Drops.MAIN_GUILD_ID, "ABC234", "web"), "https://drops.tscomunity.es/ABC234")
-        assert.equal(Drops.dropUrl("g", "ABC234", "web"), "https://drops.tscomunity.es/g/ABC234")
+        assert.equal(Drops.dropUrl(Drops.MAIN_GUILD_ID, "ABC234", "web"), "https://drops.tscommunity.es/ABC234")
+        assert.equal(Drops.dropUrl("g", "ABC234", "web"), "https://drops.tscommunity.es/g/ABC234")
     })
 })
 
@@ -580,8 +580,8 @@ test("dropsHostname sale de config.json", async () => {
     await withConfigHost("", () => {
         assert.equal(Drops.dropsHostname(), "")
     })
-    await withConfigHost("drops.tscomunity.es", () => {
-        assert.equal(Drops.dropsHostname(), "drops.tscomunity.es")
+    await withConfigHost("drops.tscommunity.es", () => {
+        assert.equal(Drops.dropsHostname(), "drops.tscommunity.es")
     })
 })
 

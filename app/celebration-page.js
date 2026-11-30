@@ -657,7 +657,7 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     ${actionsHtml ? `<div class="actions">${actionsHtml}</div>` : ""}
                 </div>
                 <footer class="communityFooter">
-                    <a class="communityLink" href="https://tscomunity.es/discord" target="_blank" rel="noopener">
+                    <a class="communityLink" href="https://tscommunity.es/discord" target="_blank" rel="noopener">
                         <img src="/assets/server-icon-128.webp" width="23" height="23" alt="">
                         <span class="communityName">TS Community Brawl</span>
                         <span class="communityAction">

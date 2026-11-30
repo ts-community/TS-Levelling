@@ -7,8 +7,8 @@
   
   "enableWebServer": true,
   "serverPort": 6880,
-  "siteURL": "https://niveles.tscomunity.es",
-  "dropsHostname": "drops.tscomunity.es",
+  "siteURL": "https://niveles.tscommunity.es",
+  "dropsHostname": "drops.tscommunity.es",
   
   "changelogURL": "",
   "supportURL": "",

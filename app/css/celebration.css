@@ -377,7 +377,7 @@
                     .card { padding-top: 1.1rem; }
                 }
 
-                /* ── Pulido: misma identidad que niveles.tscomunity.es ── */
+                /* ── Pulido: misma identidad que niveles.tscommunity.es ── */
                 @font-face { font-family: 'Inter'; font-weight: 100 900; font-display: swap; src: url(/assets/fonts/inter-latin-wght-normal.woff2) format('woff2'); }
                 @font-face { font-family: 'Lilita One'; font-weight: 400; font-display: swap; src: url(/assets/fonts/lilita-one-latin-400-normal.woff2) format('woff2'); }
                 body { font-family: 'Inter', system-ui, sans-serif !important; justify-content: center !important; }

@@ -227,7 +227,7 @@ function dropPath(guildId, code) {
 }
 
 // Servidor principal de la instalación (Ts Community). Su enlace aún más
-// corto: drops.tscomunity.es/CODE, sin ID de servidor.
+// corto: drops.tscommunity.es/CODE, sin ID de servidor.
 const MAIN_GUILD_ID = "1093864130030612521"
 
 // ¿Esta ruta interna es un drop? Acepta la completa (/drop/<guild>/<CODE>)
@@ -248,7 +248,7 @@ function dropUrl(guildId, code, fallback = "") {
 }
 
 function managementUrl(guildId, code, fallback = '') {
-    if (String(guildId) === MAIN_GUILD_ID) return 'https://panel.tscomunity.es/drops?code=' + encodeURIComponent(code)
+    if (String(guildId) === MAIN_GUILD_ID) return 'https://panel.tscommunity.es/drops?code=' + encodeURIComponent(code)
     return dropUrl(guildId, code, fallback) + '?view=staff'
 }
 

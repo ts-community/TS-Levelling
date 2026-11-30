@@ -1,5 +1,5 @@
 server {
-    server_name drops.tscomunity.es;
+    server_name drops.tscommunity.es;
 
     location / {
         proxy_pass http://127.0.0.1:6880;

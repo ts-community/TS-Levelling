@@ -1,4 +1,4 @@
-const base = 'https://niveles.tscomunity.es'
+const base = 'https://niveles.tscommunity.es'
 const brand = 'TS Community Brawl'
 const image = base + '/assets/og-niveles.png?v=1'
 const routes = {
@@ -45,7 +45,7 @@ function renderPageMeta({ title, description, url, index = false }) {
         '<meta name="twitter:image" content="' + image + '">',
         index ? '<script type="application/ld+json" id="levels-schema">' + JSON.stringify({
             '@context':'https://schema.org','@graph':[
-                {'@type':'WebSite','@id':base+'/#website',name:'Niveles de TS Community Brawl',url:base+'/',inLanguage:'es',publisher:{'@id':'https://tscomunity.es/#organization'}},
+                {'@type':'WebSite','@id':base+'/#website',name:'Niveles de TS Community Brawl',url:base+'/',inLanguage:'es',publisher:{'@id':'https://tscommunity.es/#organization'}},
                 {'@type':'WebPage',name:title,url,description,inLanguage:'es',isPartOf:{'@id':base+'/#website'}}
             ]
         }).replace(/</g,'\\u003c') + '</script>' : '',

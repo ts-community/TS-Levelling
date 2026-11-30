@@ -173,9 +173,9 @@ app.use(function(req, res, next) {
 })
 
 // Subdominio dedicado a drops (config.json -> dropsHostname, p. ej.
-// drops.tscomunity.es): ahí solo viven las páginas de drops, /discord y
+// drops.tscommunity.es): ahí solo viven las páginas de drops, /discord y
 // /auth; lo demás redirige a la web principal. Requiere apuntar el
-// subdominio al mismo puerto en nginx (ver drops.tscomunity.es.nginx).
+// subdominio al mismo puerto en nginx (ver drops.tscommunity.es.nginx).
 app.use(function(req, res, next) {
     const dropsHost = Drops.dropsHostname()
     if (req.hostname === dropsHost || /^\/(api|internal|auth|discord|logout|ajustes|drop|easteregg)(\/|$)/i.test(req.path) || /^\/\d{10,30}\/[A-Z0-9]{6,12}\/?$/i.test(req.path)) {
@@ -720,7 +720,7 @@ async function handleDropClaim(req, res) {
 
 
 app.get("/drop/:guild/:code", dropRateLimit, handleDropClaim)
-// En el subdominio de drops la ruta es corta: drops.tscomunity.es/<guild>/<CODE>.
+// En el subdominio de drops la ruta es corta: drops.tscommunity.es/<guild>/<CODE>.
 // Fuera de él redirige a la completa para no duplicar URLs.
 app.get("/:guild(\\d{10,30})/:code([A-Za-z0-9]{6,12})", function(req, res, next) {
     const dropsHost = Drops.dropsHostname()
@@ -1774,7 +1774,7 @@ app.get("/logout", async function(req, res) {
     const sessionID = req.cookies.polaris
     const token = await getDiscordToken(sessionID)
 
-    // La cookie es de .tscomunity.es: para borrarla hay que repetir el dominio.
+    // La cookie es de .tscommunity.es: para borrarla hay que repetir el dominio.
     res.clearCookie("polaris", { domain: sharedCookieDomain() })
     res.clearCookie("polaris") // por si quedó alguna antigua sin dominio
     if (!sessionID || !token) return sendRedirect(res, "/")
