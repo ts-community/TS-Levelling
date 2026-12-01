@@ -105,3 +105,17 @@ test("syncall reports per-member role failures and continues processing", async 
     assert.match(finalReply.content, /new-role: role hierarchy/)
     assert.equal(f.calls.updatedRoles?.["new-role"], undefined)
 })
+
+test("syncall identifies the phase when loading server data fails", async () => {
+    const f = fixture()
+    f.tools.fetchAll = async () => {
+        throw new Error("database unavailable")
+    }
+
+    await command.run(f.client, f.interaction, f.tools)
+
+    const finalReply = f.calls.replies.at(-1).payload
+    assert.match(finalReply.content, /al cargar los datos del servidor/)
+    assert.match(finalReply.content, /Error: database unavailable/)
+    assert.deepEqual(finalReply.allowedMentions, { parse: [] })
+})

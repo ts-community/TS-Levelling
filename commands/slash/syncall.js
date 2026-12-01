@@ -23,6 +23,7 @@ module.exports = {
 
         await int.deferReply()
 
+        let phase = "cargar los datos del servidor"
         try {
             const db = await tools.fetchAll(int.guild.id)
             if (!db?.settings) {
@@ -35,6 +36,7 @@ module.exports = {
                 rounding: db.settings.rounding,
                 rewards: db.settings.rewards || [],
             }
+            phase = "obtener la lista de miembros"
             const members = await int.guild.members.fetch()
             const allMembers = [...members.values()]
             const progressStep = Math.max(1, Math.ceil(allMembers.length / 15))
@@ -49,6 +51,7 @@ module.exports = {
                 content: `🔄 Sincronizando roles con la curva ${settings.curve[3]}x³ + ${settings.curve[2]}x² + ${settings.curve[1]}x. Revisando ${allMembers.length} miembros...`,
             })
 
+            phase = "sincronizar los roles"
             for (const member of allMembers) {
                 checked++
                 const userData = db.users?.[member.id]
@@ -82,9 +85,11 @@ module.exports = {
                 }
 
                 if (checked % progressStep === 0 || checked === allMembers.length) {
+                    phase = "actualizar el progreso"
                     await int.editReply({
                         content: `🔄 Sincronizando roles... ${checked}/${allMembers.length} miembros revisados.\nActualizados: ${updated} · Sin cambios: ${unchanged} · Sin XP: ${skipped} · Fallidos: ${failed}`,
                     })
+                    phase = "sincronizar los roles"
                 }
             }
 
@@ -96,14 +101,20 @@ module.exports = {
             ]
             if (failures.length) summary.push(`Primeros fallos:\n${failures.join("\n")}`)
 
+            phase = "publicar el resumen"
             return int.editReply({
                 content: summary.join("\n"),
                 allowedMentions: { parse: [] },
             })
         } catch (error) {
-            console.warn(`Could not run syncall for ${int.guild.id}:`, error.message)
+            console.warn(`Could not run syncall for ${int.guild.id} while trying to ${phase}:`, error)
+            const errorMessage = error instanceof Error ? error.message : String(error)
+            const displayedError = errorMessage.length > 1500
+                ? `${errorMessage.slice(0, 1497)}...`
+                : errorMessage
             return int.editReply({
-                content: "❌ No se pudo completar la sincronización de roles. Revisa los registros del bot.",
+                content: `❌ No se pudo completar la sincronización de roles al ${phase}.\nError: ${displayedError || String(error)}`,
+                allowedMentions: { parse: [] },
             })
         }
     },
