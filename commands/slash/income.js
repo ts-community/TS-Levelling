@@ -323,8 +323,7 @@ async run(client, int, tools) {
                 buttons: ["Sobrescribir", "Cancelar"],
                 secs: 30,
                 timeoutMessage: "Guardado cancelado; se conserva el respaldo anterior.",
-                onClick: async (confirmed, msg, button) => {
-                    await button?.deferUpdate()
+                onClick: async (confirmed, msg) => {
                     if (!confirmed) return msg.edit({ content: "❌ Guardado cancelado; se conserva el respaldo anterior.", components: [] })
                     return execute(makeProgress(text => msg.edit({ content: text, components: [] })))
                 },
@@ -353,8 +352,7 @@ async run(client, int, tools) {
             buttons: ["Restaurar", "Cancelar"],
             secs: 30,
             timeoutMessage: "Restauración cancelada.",
-            onClick: async (confirmed, msg, button) => {
-                await button?.deferUpdate()
+            onClick: async (confirmed, msg) => {
                 if (!confirmed) return msg.edit({ content: "❌ Restauración cancelada.", components: [] }).catch(() => {})
                 const progress = makeProgress(text => msg.edit({ content: text, components: [] }))
                 return withOperation(int.guild.id, progress, async () => {
@@ -388,8 +386,7 @@ async run(client, int, tools) {
             buttons: ["Reiniciar", "Cancelar"],
             secs: 30,
             timeoutMessage: "Reinicio cancelado.",
-            onClick: async (confirmed, msg, button) => {
-                await button?.deferUpdate()
+            onClick: async (confirmed, msg) => {
                 if (!confirmed) return msg.edit({ content: "❌ Reinicio cancelado.", components: [] }).catch(() => {})
                 const progress = makeProgress(text => msg.edit({ content: text, components: [] }))
                 return withOperation(int.guild.id, progress, async () => {

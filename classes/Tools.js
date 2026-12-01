@@ -443,8 +443,7 @@ class Tools {
         this.disableButtons = function(btns, selected) {
             let disabledBtns = btns.map(x => x.data.style == Discord.ButtonStyle.Link ? x : x.setDisabled())
             if (selected) {
-                selected.deferUpdate()
-                disabledBtns = disabledBtns.filter(x => x.customId == selected.customId)
+                disabledBtns = disabledBtns.filter(x => x.data.custom_id == selected.customId)
             }
             return this.row(disabledBtns)
         }
@@ -553,15 +552,20 @@ class Tools {
 
                 let collector = msg.createMessageComponentCollector({ time: secs * 1000 })
 
-                collector.on('collect', (b) => {
+                collector.on('collect', async (b) => {
                     // Solo el autor del comando puede confirmar. Aviso en español.
                     if (!this.canPressButton(b)) return this.denyButton(b)
                     if (!activeConfirmation) return this.buttonReply(b)
 
                     else {
                         activeConfirmation = false
-                        msg.edit({components: this.disableButtons(confirmBtns, b)})
-                        if (options.onClick) return options.onClick(b.customId == "confirm", msg, b)
+                        try {
+                            await b.deferUpdate()
+                            await msg.edit({components: this.disableButtons(confirmBtns, b)})
+                            if (options.onClick) return await options.onClick(b.customId == "confirm", msg, b)
+                        } catch (error) {
+                            console.error("Could not handle confirmation button:", error)
+                        }
                     }
 
                  })

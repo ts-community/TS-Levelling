@@ -28,6 +28,43 @@ for (const deferred of [false, true]) {
     })
 }
 
+for (const customId of ["confirm", "cancel"]) {
+    test(`confirmation button ${customId} acknowledges once and invokes its callback`, async () => {
+        const collector = new (require("node:events").EventEmitter)()
+        const edits = []
+        const calls = []
+        const msg = {
+            createMessageComponentCollector: () => collector,
+            edit: async data => edits.push(data),
+        }
+        const interaction = {
+            user: { id: "admin-1" },
+            reply: async () => msg,
+        }
+        const instance = new Tools(undefined, interaction)
+        let callbackResult
+        await instance.createConfirmationButtons({
+            message: { content: "Confirmar" },
+            buttons: ["Sí", "No"],
+            onClick: async confirmed => { callbackResult = confirmed },
+        })
+
+        const button = {
+            customId,
+            user: interaction.user,
+            deferUpdate: async () => calls.push("deferUpdate"),
+        }
+        await collector.listeners("collect")[0](button)
+
+        assert.deepEqual(calls, ["deferUpdate"])
+        assert.equal(callbackResult, customId === "confirm")
+        assert.equal(edits.length, 1)
+        assert.equal(edits[0].components[0].components.length, 1)
+        assert.equal(edits[0].components[0].components[0].data.custom_id, customId)
+        assert.equal(edits[0].components[0].components[0].data.disabled, true)
+    })
+}
+
 const settings = {
     maxLevel: 1000,
     curve: { "1": 100, "2": 50, "3": 1 },
