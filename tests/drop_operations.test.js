@@ -5,11 +5,11 @@ const Drops=require('../classes/Drops')
 const Staff=require('../classes/DropStaff')
 const uri=process.env.STAFF_TEST_MONGO
 
-test('en TS gestionan drops los cuatro rangos superiores y Staff en Pruebas; el resto solo consulta', async t => {
+test('en TS gestionan drops Instructor y superiores; Moderador, Ayudante y Staff en Pruebas solo consultan', async t => {
     const {STAFF_ROLE_IDS,DROP_MANAGER_ROLE_IDS}=require('../config/staff')
     assert.deepEqual(DROP_MANAGER_ROLE_IDS,[
         '1106553480803516437','1107345436492185753','1106553536839422022',
-        '1202685031219200040','1107331844866846770'
+        '1202685031219200040'
     ])
     for(const id of STAFF_ROLE_IDS){
         const access={guildId:Drops.MAIN_GUILD_ID,memberRoles:new Set([id]),isManager:true,settings:{dropRoles:[{id}]}}
@@ -23,19 +23,22 @@ test('en TS gestionan drops los cuatro rangos superiores y Staff en Pruebas; el 
     const previous=process.env.STAFF_DROP_POLICY_ENABLED
     process.env.STAFF_DROP_POLICY_ENABLED='0'
     t.after(()=>{if(previous===undefined)delete process.env.STAFF_DROP_POLICY_ENABLED;else process.env.STAFF_DROP_POLICY_ENABLED=previous})
-    let roles=['1107331844866846770'],lookups=0
+    let roles=['1202685031219200040'],lookups=0
     const denied=[]
     const interaction={guild:{id:Drops.MAIN_GUILD_ID,members:{fetch:async query=>{
         assert.equal(query.force,true);lookups++;return {roles:{cache:new Set(roles)}}
     }}},user:{id:'123456789'},reply:async payload=>denied.push(payload)}
     assert.equal(await Staff.guard(interaction),true)
+    roles=['1107331844866846770']
+    assert.equal(await Staff.guard(interaction),false)
+    assert.equal(await Staff.guard(interaction,false),true)
     roles=['1107329826982989906']
     assert.equal(await Staff.guard(interaction),false)
     assert.equal(await Staff.guard(interaction,false),true)
     roles=[]
     assert.equal(await Staff.guard(interaction),false)
-    assert.equal(lookups,4)
-    assert.equal(denied.length,2)
+    assert.equal(lookups,6)
+    assert.equal(denied.length,3)
 })
 
 test('/drops aplica los permisos de TS también sin la integración de panel activa', async t => {
@@ -45,7 +48,7 @@ test('/drops aplica los permisos de TS también sin la integración de panel act
     const command=require('../commands/slash/drops'),calls=[]
     t.mock.method(command,'runCreate',async()=>calls.push('create'))
     t.mock.method(command,'runList',async(client,int,tools,manage)=>calls.push(manage?'manage':'read'))
-    for(const [role,canManage] of [['1202685031219200040',true],['1107331844866846770',true],['1107329826982989906',false],['1577092700136808468',false],['other',false]]) {
+    for(const [role,canManage] of [['1202685031219200040',true],['1107331844866846770',false],['1107329826982989906',false],['1577092700136808468',false],['other',false]]) {
         for(const sub of ['mostrar','crear']) {
             calls.length=0
             const warnings=[],defers=[]

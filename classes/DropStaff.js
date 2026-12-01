@@ -29,7 +29,7 @@ function register(app,client) {
         const hash=s=>createHash('sha256').update(String(s||'')).digest()
         if(!key||!timingSafeEqual(hash(key),hash(req.get('x-internal-key'))))return res.status(401).json({error:'No autorizado.'})
         const actor=String(req.get('x-discord-id')||'')
-        if(!(await rank(actor)).manage)return res.status(403).json({error:'Se requiere Instructor o superior, o Staff en Pruebas.'})
+        if(!(await rank(actor)).manage)return res.status(403).json({error:'Se requiere Instructor o superior.'})
         try {
             const body=req.body||{},code=String(req.params.code||'').toUpperCase()
             if(req.method!=='POST' && !/^[A-Z0-9]{6,12}$/.test(code))return res.status(400).json({error:'Código no válido.'})

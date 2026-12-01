@@ -641,7 +641,7 @@ module.exports = {
         const panelPolicy=Staff.active(guildId)
         let manage=true
         if(tsPolicy){
-            if(sub==='permisos')return tools.warn("En TS gestionan drops Instructor y superiores, además de Staff en Pruebas. El resto del staff puede consultarlos.")
+            if(sub==='permisos')return tools.warn("En TS gestionan drops Instructor y superiores. Moderador, Ayudante y Staff en Pruebas solo pueden consultarlos.")
             const rank=await Staff.permissions(int)
             manage=rank.manage
             if(!rank.read || sub==='permisos' || sub!=='mostrar' && !manage)return int.reply({content:'Permiso insuficiente en TS.',ephemeral:true})
