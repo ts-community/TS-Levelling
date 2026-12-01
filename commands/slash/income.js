@@ -1,4 +1,4 @@
-const { PermissionFlagsBits } = require("discord.js")
+const { PermissionFlagsBits, MessageFlags } = require("discord.js")
 const config = require("../../config.json")
 const Drops = require("../../classes/Drops.js")
 
@@ -20,6 +20,28 @@ const MAX_BALANCE = 2147483647
 // Discord. El mensaje de progreso se edita como mucho cada 2 s.
 const WRITE_DELAY_MS = 300
 const PROGRESS_INTERVAL_MS = 2000
+const activeOperations = new Set()
+
+// Protege las tres acciones, también cuando se ejecutan desde un botón.
+async function withOperation(guildId, progress, operation) {
+    if (activeOperations.has(guildId)) {
+        return progress("❌ Ya hay una operación /income en curso. Espera a que termine.", true)
+    }
+    activeOperations.add(guildId)
+    try {
+        return await operation()
+    } finally {
+        activeOperations.delete(guildId)
+    }
+}
+
+async function requireGuildMembers(guild) {
+    try {
+        return await guild.members.fetch()
+    } catch {
+        throw new Error("No se pudieron leer todos los miembros. Operación cancelada sin modificar saldos, roles ni respaldo; vuelve a intentarlo.")
+    }
+}
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -45,21 +67,18 @@ function makeProgress(edit) {
     }
 }
 
-async function fetchGuildMembers(guild) {
-    try {
-        return { members: await guild.members.fetch(), complete: true }
-    } catch {
-        return { members: guild.members.cache, complete: false }
-    }
-}
-
 function normalizeCoins(value) {
     return Math.min(MAX_BALANCE, Math.max(0, Math.round(Number(value) || 0)))
 }
 
 // Guarda en DB el saldo actual (total de Boat) y los roles de income de
 // cada miembro. No escribe en la API: solo lee el leaderboard.
-async function saveBackup(client, guild, userId, progress) {
+async function saveBackup(client, guild, userId, progress, expectedSavedAt) {
+    const doc = await client.db.fetch(guild.id, ["incomeBackup"]).exec()
+    const current = doc?.incomeBackup
+    if (current?.savedAt !== expectedSavedAt) {
+        throw new Error("El respaldo ha cambiado. Ejecuta /income guardar de nuevo y confirma la copia actual.")
+    }
     await progress("💾 Leyendo los saldos de UnbelievaBoat...", true)
     const boatUsers = await Drops.fetchBoatLeaderboardAll(guild.id)
     const balances = new Map()
@@ -70,9 +89,14 @@ async function saveBackup(client, guild, userId, progress) {
     }
 
     await progress(`💾 Leyendo miembros... (${balances.size} cuentas en la API)`, true)
-    const { members, complete } = await fetchGuildMembers(guild)
+    const members = await requireGuildMembers(guild)
 
     const users = {}
+    // Reiniciar afecta a todas las cuentas de Boat, incluidas las ausentes.
+    // Conservarlas permite restaurar su saldo aunque no estén en Discord.
+    for (const [id, coins] of balances) {
+        users[id] = { coins, roles: [] }
+    }
     let withRoles = 0
     for (const member of members.values()) {
         if (member.user?.bot) continue
@@ -83,22 +107,25 @@ async function saveBackup(client, guild, userId, progress) {
         if (roles.length) withRoles++
     }
 
-    const backup = { savedAt: Date.now(), savedBy: String(userId), users }
+    const backup = { savedAt: Math.max(Date.now(), Number(expectedSavedAt || 0) + 1), savedBy: String(userId), users }
     await client.db.update(guild.id, { $set: { incomeBackup: backup } }).exec()
 
-    return { saved: Object.keys(users).length, withRoles, apiUsers: balances.size, complete }
+    return { saved: Object.keys(users).length, withRoles, apiUsers: balances.size }
 }
 
 // Restaura los saldos y roles guardados. Los roles de income se dejan
 // exactamente como en el respaldo (quita los que sobren y añade los que
 // falten); el resto de roles del miembro no se toca. Además quita los roles
 // del evento de economía a todo el mundo.
-async function restoreBackup(client, guild, progress) {
-    const doc = await client.db.fetch(guild.id, ["incomeBackup"]).exec().catch(() => null)
+async function restoreBackup(client, guild, progress, expectedSavedAt) {
+    const doc = await client.db.fetch(guild.id, ["incomeBackup"]).exec()
+    if (doc?.incomeBackup?.savedAt !== expectedSavedAt) {
+        throw new Error("El respaldo ha cambiado. Ejecuta /income cargar de nuevo para confirmar la copia actual.")
+    }
     const entries = Object.entries(doc?.incomeBackup?.users || {})
     if (!entries.length) return { error: "No hay datos guardados. Usa /income guardar primero." }
 
-    const { members, complete } = await fetchGuildMembers(guild)
+    const members = await requireGuildMembers(guild)
 
     const eventHolders = []
     for (const member of members.values()) {
@@ -136,8 +163,7 @@ async function restoreBackup(client, guild, progress) {
             coinsFail++
         }
 
-        let member = members.get(userId)
-        if (!member && !complete) member = await guild.members.fetch(userId).catch(() => null)
+        const member = members.get(userId)
         if (!member) {
             missing++
         } else {
@@ -162,7 +188,7 @@ async function restoreBackup(client, guild, progress) {
         await progress(`♻️ Restaurando ${index + 1}/${entries.length} | 🪙 ${coinsOk} ok / ${coinsFail} fallos | 🎭 ${rolesChanged} roles | ${missing} fuera del servidor`)
     }
 
-    return { total: entries.length, coinsOk, coinsFail, rolesChanged, rolesFail, missing, eventChanged, eventFail, complete }
+    return { total: entries.length, coinsOk, coinsFail, rolesChanged, rolesFail, missing, eventChanged, eventFail }
 }
 
 // Pone a `amount` las monedas de todos los usuarios que constan en la API
@@ -176,7 +202,7 @@ async function resetEveryone(guild, amount, progress) {
         if (id) boatIds.add(id)
     }
 
-    const { members, complete } = await fetchGuildMembers(guild)
+    const members = await requireGuildMembers(guild)
     const ids = new Set(boatIds)
     for (const member of members.values()) {
         if (!member.user?.bot && incomeRolesOf(member).length) ids.add(member.id)
@@ -200,8 +226,7 @@ async function resetEveryone(guild, amount, progress) {
             }
         }
 
-        let member = members.get(userId)
-        if (!member && !complete) member = await guild.members.fetch(userId).catch(() => null)
+        const member = members.get(userId)
         if (!member) {
             if (boatIds.has(userId)) missing++
         } else {
@@ -267,27 +292,56 @@ async run(client, int, tools) {
 
     if (action === "guardar") {
         await tools.fetchSettings().catch(() => null)
-        await int.deferReply()
-        const progress = makeProgress(text => int.editReply({ content: text }))
+        await int.deferReply({ flags: MessageFlags.Ephemeral })
+        let doc
         try {
-            const result = await saveBackup(client, int.guild, int.user.id, progress)
-            const lines = [
-                "✅ **Datos guardados.**",
-                `👥 Miembros guardados: **${tools.commafy(result.saved)}**`,
-                `🎭 Con roles de income: **${tools.commafy(result.withRoles)}**`,
-                `🪙 Cuentas leídas de la API: **${tools.commafy(result.apiUsers)}**`,
-            ]
-            if (!result.complete) lines.push("⚠️ No se pudieron leer todos los miembros; el respaldo puede estar incompleto.")
-            return int.editReply({ content: lines.join("\n") })
+            doc = await client.db.fetch(int.guild.id, ["incomeBackup"]).exec()
         } catch (error) {
-            console.warn(`Could not save income backup in ${int.guild.id}:`, error.message)
-            return int.editReply({ content: `❌ No se pudieron guardar los datos: ${error.message}` })
+            return int.editReply({ content: `❌ No se pudo comprobar el respaldo existente: ${error.message}` })
         }
+        const existing = doc?.incomeBackup
+        const expectedSavedAt = existing?.savedAt
+        const execute = async progress => withOperation(int.guild.id, progress, async () => {
+            try {
+                const result = await saveBackup(client, int.guild, int.user.id, progress, expectedSavedAt)
+                const lines = [
+                    "✅ **Datos guardados.**",
+                    `👥 Cuentas guardadas (incluye ausentes): **${tools.commafy(result.saved)}**`,
+                    `🎭 Con roles de income: **${tools.commafy(result.withRoles)}**`,
+                    `🪙 Cuentas leídas de la API: **${tools.commafy(result.apiUsers)}**`,
+                ]
+                return progress(lines.join("\n"), true)
+            } catch (error) {
+                console.warn(`Could not save income backup in ${int.guild.id}:`, error.message)
+                return progress(`❌ No se pudieron guardar los datos: ${error.message}`, true)
+            }
+        })
+        if (Object.keys(existing?.users || {}).length || existing?.savedAt) {
+            // Tools permite reutilizar la confirmación después de deferReply.
+            return tools.createConfirmationButtons({
+                message: { content: "⚠️ Ya existe un respaldo de income. Sobrescribirlo elimina la copia anterior. No lo hagas durante el evento si necesitas restaurar la economía previa. ¿Sobrescribir?" },
+                buttons: ["Sobrescribir", "Cancelar"],
+                secs: 30,
+                timeoutMessage: "Guardado cancelado; se conserva el respaldo anterior.",
+                onClick: async (confirmed, msg, button) => {
+                    await button?.deferUpdate()
+                    if (!confirmed) return msg.edit({ content: "❌ Guardado cancelado; se conserva el respaldo anterior.", components: [] })
+                    return execute(makeProgress(text => msg.edit({ content: text, components: [] })))
+                },
+            })
+        }
+        return execute(makeProgress(text => int.editReply({ content: text })))
     }
 
     if (action === "cargar") {
-        const doc = await client.db.fetch(int.guild.id, ["incomeBackup"]).exec().catch(() => null)
+        let doc
+        try {
+            doc = await client.db.fetch(int.guild.id, ["incomeBackup"]).exec()
+        } catch (error) {
+            return tools.warn(`No se pudo leer el respaldo: ${error.message}`)
+        }
         const backup = doc?.incomeBackup
+        const expectedSavedAt = backup?.savedAt
         const count = Object.keys(backup?.users || {}).length
         if (!count) return tools.warn("No hay datos guardados. Usa /income guardar primero.")
 
@@ -299,26 +353,28 @@ async run(client, int, tools) {
             buttons: ["Restaurar", "Cancelar"],
             secs: 30,
             timeoutMessage: "Restauración cancelada.",
-            onClick: async (confirmed, msg) => {
+            onClick: async (confirmed, msg, button) => {
+                await button?.deferUpdate()
                 if (!confirmed) return msg.edit({ content: "❌ Restauración cancelada.", components: [] }).catch(() => {})
                 const progress = makeProgress(text => msg.edit({ content: text, components: [] }))
-                try {
-                    const result = await restoreBackup(client, int.guild, progress)
-                    if (result.error) return progress(`❌ ${result.error}`, true)
-                    const lines = [
-                        "✅ **Datos restaurados.**",
-                        `👥 Miembros procesados: **${tools.commafy(result.total)}**`,
-                        `🪙 Monedas restauradas: **${tools.commafy(result.coinsOk)}** (${tools.commafy(result.coinsFail)} fallos)`,
-                        `🎭 Roles de income actualizados: **${tools.commafy(result.rolesChanged)}** (${tools.commafy(result.rolesFail)} fallos)`,
-                        `🧨 Roles de evento quitados: **${tools.commafy(result.eventChanged)}** (${tools.commafy(result.eventFail)} fallos)`,
-                    ]
-                    if (result.missing) lines.push(`🚪 Fuera del servidor: **${tools.commafy(result.missing)}**`)
-                    if (!result.complete) lines.push("⚠️ No se pudieron leer todos los miembros; algunos roles de evento podrían no haberse quitado.")
-                    return progress(lines.join("\n"), true)
-                } catch (error) {
-                    console.warn(`Could not restore income backup in ${int.guild.id}:`, error.message)
-                    return progress(`❌ No se pudieron restaurar los datos: ${error.message}`, true)
-                }
+                return withOperation(int.guild.id, progress, async () => {
+                    try {
+                        const result = await restoreBackup(client, int.guild, progress, expectedSavedAt)
+                        if (result.error) return progress(`❌ ${result.error}`, true)
+                        const lines = [
+                            "✅ **Datos restaurados.**",
+                            `👥 Miembros procesados: **${tools.commafy(result.total)}**`,
+                            `🪙 Monedas restauradas: **${tools.commafy(result.coinsOk)}** (${tools.commafy(result.coinsFail)} fallos)`,
+                            `🎭 Roles de income actualizados: **${tools.commafy(result.rolesChanged)}** (${tools.commafy(result.rolesFail)} fallos)`,
+                            `🧨 Roles de evento quitados: **${tools.commafy(result.eventChanged)}** (${tools.commafy(result.eventFail)} fallos)`,
+                        ]
+                        if (result.missing) lines.push(`🚪 Fuera del servidor: **${tools.commafy(result.missing)}**`)
+                        return progress(lines.join("\n"), true)
+                    } catch (error) {
+                        console.warn(`Could not restore income backup in ${int.guild.id}:`, error.message)
+                        return progress(`❌ No se pudieron restaurar los datos: ${error.message}`, true)
+                    }
+                })
             },
         })
     }
@@ -332,23 +388,26 @@ async run(client, int, tools) {
             buttons: ["Reiniciar", "Cancelar"],
             secs: 30,
             timeoutMessage: "Reinicio cancelado.",
-            onClick: async (confirmed, msg) => {
+            onClick: async (confirmed, msg, button) => {
+                await button?.deferUpdate()
                 if (!confirmed) return msg.edit({ content: "❌ Reinicio cancelado.", components: [] }).catch(() => {})
                 const progress = makeProgress(text => msg.edit({ content: text, components: [] }))
-                try {
-                    const result = await resetEveryone(int.guild, amount, progress)
-                    const lines = [
-                        "✅ **Reinicio completado.**",
-                        `👥 Usuarios procesados: **${tools.commafy(result.total)}**`,
-                        `🪙 Monedas puestas a ${tools.commafy(result.amount)}: **${tools.commafy(result.coinsOk)}** (${tools.commafy(result.coinsFail)} fallos)`,
-                        `🎭 Roles de income quitados: **${tools.commafy(result.rolesChanged)}** (${tools.commafy(result.rolesFail)} fallos)`,
-                    ]
-                    if (result.missing) lines.push(`🚪 Fuera del servidor (solo monedas): **${tools.commafy(result.missing)}**`)
-                    return progress(lines.join("\n"), true)
-                } catch (error) {
-                    console.warn(`Could not reset income in ${int.guild.id}:`, error.message)
-                    return progress(`❌ No se pudo reiniciar: ${error.message}`, true)
-                }
+                return withOperation(int.guild.id, progress, async () => {
+                    try {
+                        const result = await resetEveryone(int.guild, amount, progress)
+                        const lines = [
+                            "✅ **Reinicio completado.**",
+                            `👥 Usuarios procesados: **${tools.commafy(result.total)}**`,
+                            `🪙 Monedas puestas a ${tools.commafy(result.amount)}: **${tools.commafy(result.coinsOk)}** (${tools.commafy(result.coinsFail)} fallos)`,
+                            `🎭 Roles de income quitados: **${tools.commafy(result.rolesChanged)}** (${tools.commafy(result.rolesFail)} fallos)`,
+                        ]
+                        if (result.missing) lines.push(`🚪 Fuera del servidor (solo monedas): **${tools.commafy(result.missing)}**`)
+                        return progress(lines.join("\n"), true)
+                    } catch (error) {
+                        console.warn(`Could not reset income in ${int.guild.id}:`, error.message)
+                        return progress(`❌ No se pudo reiniciar: ${error.message}`, true)
+                    }
+                })
             },
         })
     }

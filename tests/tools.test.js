@@ -5,6 +5,25 @@ const Tools = require("../classes/Tools.js")
 const tools = new Tools()
 const recordsConfig = require("../config/records.js")
 
+for (const deferred of [false, true]) {
+    test(`confirmation buttons use ${deferred ? "editReply after deferReply" : "reply for a new interaction"}`, async () => {
+        const calls = []
+        const collector = new (require("node:events").EventEmitter)()
+        const msg = { createMessageComponentCollector: () => collector }
+        const interaction = {
+            deferred,
+            reply: async data => { calls.push({ method: "reply", data }); return msg },
+            editReply: async data => { calls.push({ method: "editReply", data }); return msg },
+        }
+        const instance = new Tools(undefined, interaction)
+        await instance.createConfirmationButtons({ message: { content: "Confirmar" }, buttons: ["Sí", "No"] })
+        assert.equal(calls.length, 1)
+        assert.equal(calls[0].method, deferred ? "editReply" : "reply")
+        assert.equal(calls[0].data.components.length, 1)
+        assert.equal(collector.listenerCount("collect"), 1)
+    })
+}
+
 const settings = {
     maxLevel: 1000,
     curve: { "1": 100, "2": 50, "3": 1 },

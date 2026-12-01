@@ -97,7 +97,10 @@ test("income guardar stores coins and income roles from the API and guild", asyn
     int.guild.members.cache.set("4", fakeMember("4", [ROLE_A], true))
 
     const writes = []
-    const client = { db: { update: (guildId, update) => ({ exec: async () => writes.push({ guildId, update }) }) } }
+    const client = { db: {
+        fetch: () => ({ exec: async () => ({}) }),
+        update: (guildId, update) => ({ exec: async () => writes.push({ guildId, update }) }),
+    } }
     const original = Drops.fetchBoatLeaderboardAll
     const originalToken = process.env.UNBELIEVABOAT_TOKEN
     Drops.fetchBoatLeaderboardAll = async () => [
@@ -120,11 +123,12 @@ test("income guardar stores coins and income roles from the API and guild", asyn
     assert.equal(writes.length, 1)
     const backup = writes[0].update.$set.incomeBackup
     assert.equal(backup.savedBy, "admin-1")
-    assert.deepEqual(Object.keys(backup.users).sort(), ["1", "2", "3"])
+    assert.deepEqual(Object.keys(backup.users).sort(), ["1", "2", "3", "9"])
     assert.deepEqual(backup.users["1"], { coins: 1234, roles: [ROLE_A] })
     assert.deepEqual(backup.users["2"], { coins: 50, roles: [] })
     assert.deepEqual(backup.users["3"], { coins: 0, roles: [ROLE_B, ROLE_C] })
-    assert.match(replies.at(-1).content, /Miembros guardados: \*\*3\*\*/)
+    assert.deepEqual(backup.users["9"], { coins: 999, roles: [] })
+    assert.match(replies.at(-1).content, /Cuentas guardadas \(incluye ausentes\): \*\*4\*\*/)
     assert.match(replies.at(-1).content, /Con roles de income: \*\*2\*\*/)
 })
 
@@ -217,3 +221,134 @@ test("setBoatBalance PUTs the exact total into the bank", async () => {
     assert.match(requests[0].url, /guilds\/guild-1\/users\/user-1$/)
     assert.deepEqual(JSON.parse(requests[0].options.body), { cash: 0, bank: 5000, reason: "Reinicio income" })
 })
+
+// Los dobles de API evitan tocar Discord, Boat o la base de datos real.
+async function withBoatMocks(run) {
+    const original = {
+        token: process.env.UNBELIEVABOAT_TOKEN,
+        fetch: Drops.fetchBoatLeaderboardAll,
+        set: Drops.setBoatBalance,
+    }
+    process.env.UNBELIEVABOAT_TOKEN = "test"
+    const balances = []
+    Drops.fetchBoatLeaderboardAll = async () => [{ user_id: "9", total: 999 }]
+    Drops.setBoatBalance = async (guildId, userId, amount) => balances.push({ guildId, userId, amount })
+    try {
+        await run(balances)
+    } finally {
+        Drops.fetchBoatLeaderboardAll = original.fetch
+        Drops.setBoatBalance = original.set
+        if (original.token === undefined) delete process.env.UNBELIEVABOAT_TOKEN
+        else process.env.UNBELIEVABOAT_TOKEN = original.token
+    }
+}
+
+function backupClient(initial = {}) {
+    const doc = initial
+    const writes = []
+    return {
+        doc, writes,
+        db: {
+            fetch: () => ({ exec: async () => doc }),
+            update: (guildId, update) => ({ exec: async () => {
+                writes.push(update)
+                Object.assign(doc, update.$set)
+            } }),
+        },
+    }
+}
+
+for (const action of ["guardar", "cargar", "reiniciar"]) {
+    test(`income ${action} aborts before any write when member fetch is incomplete`, async () => withBoatMocks(async balances => {
+        const { int, replies, warnings } = fakeInteraction(action)
+        const member = fakeMember("1", [ROLE_A, EVENT_A])
+        int.guild.members.cache.set("1", member)
+        int.guild.members.fetch = async () => { throw new Error("Discord unavailable") }
+        const client = backupClient(action === "cargar"
+            ? { incomeBackup: { savedAt: 1, users: { "1": { coins: 123, roles: [ROLE_A] } } } }
+            : {})
+        const before = JSON.stringify(client.doc)
+        const edits = []
+        const confirmation = await command.run(client, int, fakeTools(warnings))
+        if (action !== "guardar") await confirmation.onClick(true, { edit: async data => edits.push(data) })
+        assert.equal(client.writes.length, 0)
+        assert.equal(JSON.stringify(client.doc), before)
+        assert.deepEqual(balances, [])
+        assert.deepEqual(member.removed, [])
+        assert.deepEqual(member.added, [])
+        assert.match((action === "guardar" ? replies : edits).at(-1).content, /Operación cancelada sin modificar/)
+    }))
+}
+
+test("income guardar preserves an existing backup unless overwrite is confirmed", async () => withBoatMocks(async () => {
+    const client = backupClient({ incomeBackup: { savedAt: 1, users: { "1": { coins: 123, roles: [ROLE_A] } } } })
+    const first = fakeInteraction("guardar")
+    const confirmation = await command.run(client, first.int, fakeTools(first.warnings))
+    assert.equal(client.writes.length, 0)
+    const edits = []
+    await confirmation.onClick(false, { edit: async data => edits.push(data) })
+    assert.equal(client.writes.length, 0)
+    assert.equal(client.doc.incomeBackup.savedAt, 1)
+
+    const second = fakeInteraction("guardar")
+    const accepted = await command.run(client, second.int, fakeTools(second.warnings))
+    await accepted.onClick(true, { edit: async data => edits.push(data) })
+    assert.equal(client.writes.length, 1)
+    assert.deepEqual(client.doc.incomeBackup.users["9"], { coins: 999, roles: [] })
+}))
+
+for (const action of ["guardar", "cargar"]) {
+    test(`income ${action} rejects a confirmation for a superseded backup`, async () => withBoatMocks(async balances => {
+        const client = backupClient({ incomeBackup: { savedAt: 1, users: { "9": { coins: 123, roles: [] } } } })
+        const { int, warnings } = fakeInteraction(action)
+        const confirmation = await command.run(client, int, fakeTools(warnings))
+        client.doc.incomeBackup.savedAt = 2
+        const edits = []
+        await confirmation.onClick(true, { edit: async data => edits.push(data) })
+        assert.equal(client.writes.length, 0)
+        assert.deepEqual(balances, [])
+        assert.match(edits.at(-1).content, /respaldo ha cambiado/)
+    }))
+}
+
+test("income saves and restores balances of absent accounts", async () => withBoatMocks(async balances => {
+    const client = backupClient()
+    const save = fakeInteraction("guardar")
+    await command.run(client, save.int, fakeTools(save.warnings))
+    const restore = fakeInteraction("cargar")
+    const confirmation = await command.run(client, restore.int, fakeTools(restore.warnings))
+    await confirmation.onClick(true, { edit: async () => {} })
+    assert.deepEqual(balances, [{ guildId: "guild-1", userId: "9", amount: 999 }])
+}))
+
+test("income blocks concurrent save, reset and restore and releases the lock on failure", async () => withBoatMocks(async balances => {
+    const client = backupClient({ incomeBackup: { savedAt: 1, users: { "9": { coins: 123, roles: [] } } } })
+    const reset = fakeInteraction("reiniciar")
+    const resetConfirmation = await command.run(client, reset.int, fakeTools(reset.warnings))
+    let unblock
+    Drops.fetchBoatLeaderboardAll = () => new Promise(resolve => { unblock = resolve })
+    const running = resetConfirmation.onClick(true, { edit: async () => {} })
+    // Dejar que el reinicio entre en la lectura de Boat con el bloqueo activo.
+    while (!unblock) await new Promise(resolve => setImmediate(resolve))
+    try {
+        for (const action of ["guardar", "cargar", "reiniciar"]) {
+            const request = fakeInteraction(action)
+            const confirmation = await command.run(client, request.int, fakeTools(request.warnings))
+            const edits = []
+            await confirmation.onClick(true, { edit: async data => edits.push(data) })
+            assert.match(edits.at(-1).content, /operación \/income en curso/)
+        }
+        assert.equal(client.writes.length, 0)
+        assert.deepEqual(balances, [])
+    } finally {
+        reset.int.guild.members.fetch = async () => { throw new Error("Discord unavailable") }
+        unblock([])
+        await running
+    }
+    Drops.fetchBoatLeaderboardAll = async () => []
+    const retry = fakeInteraction("reiniciar")
+    const confirmation = await command.run(client, retry.int, fakeTools(retry.warnings))
+    const edits = []
+    await confirmation.onClick(true, { edit: async data => edits.push(data) })
+    assert.match(edits.at(-1).content, /Reinicio completado/)
+}))

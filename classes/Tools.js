@@ -537,7 +537,8 @@ class Tools {
             messageData.fetchReply = true
 
             let activeConfirmation = true
-            return int.reply(messageData).then(msg => {
+            const response = int.deferred ? int.editReply(messageData) : int.reply(messageData)
+            return response.then(msg => {
 
                 let collector = msg.createMessageComponentCollector({ time: secs * 1000 })
 
