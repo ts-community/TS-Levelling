@@ -981,9 +981,13 @@ app.post("/api/settings", async function(req, res) {
 
     dbObj['info.lastUpdate'] = Date.now()
 
-    client.db.update(guildID, { $set: dbObj }).exec().then(() => {
+    try {
+        await client.db.update(guildID, { $set: dbObj }).exec()
         return res.end("cool and good")
-    }).catch(console.error)
+    } catch (error) {
+        console.error(`Could not save settings for ${guildID}:`, error)
+        return res.status(500).send({ apiError: true, message: "No se pudieron guardar los ajustes. Inténtalo de nuevo." })
+    }
 
 })
 
