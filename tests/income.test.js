@@ -119,7 +119,7 @@ test("income guardar stores coins and income roles from the API and guild", asyn
     }
 
     assert.equal(warnings.length, 0)
-    assert.ok(replies[0].flags & 64, "private response")
+    assert.equal(replies[0], undefined, "public response (deferReply without flags)")
     assert.equal(writes.length, 1)
     const backup = writes[0].update.$set.incomeBackup
     assert.equal(backup.savedBy, "admin-1")

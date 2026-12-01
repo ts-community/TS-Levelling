@@ -21,6 +21,10 @@ for (const deferred of [false, true]) {
         assert.equal(calls[0].method, deferred ? "editReply" : "reply")
         assert.equal(calls[0].data.components.length, 1)
         assert.equal(collector.listenerCount("collect"), 1)
+        const buttons = calls[0].data.components[0].toJSON().components
+        assert.deepEqual(buttons.map(b => b.label), ["Sí", "No"])
+        // Un style ausente hace que Discord rechace el mensaje (error genérico).
+        assert.deepEqual(buttons.map(b => b.style), [3, 4])
     })
 }
 

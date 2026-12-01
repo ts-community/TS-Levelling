@@ -530,7 +530,18 @@ class Tools {
             let secs = options.secs || 20
             let buttonData = options.buttons || []
             if (typeof buttonData == "string") buttonData = [buttonData]
-            let confirmBtns = this.confirmButtons(...buttonData)
+            // "buttons" también acepta etiquetas: ["Confirmar", "Cancelar"].
+            // La firma antigua (texto, color, texto, color) se mantiene.
+            let confirmBtns
+            if (buttonData.length && buttonData.every(x => typeof x === "string")) {
+                const [confirmLabel, cancelLabel] = buttonData
+                confirmBtns = this.button([
+                    { style: "Success", label: confirmLabel || "Confirm", customId: "confirm" },
+                    { style: "Danger", label: cancelLabel || "Cancel", customId: "cancel" },
+                ])
+            } else {
+                confirmBtns = this.confirmButtons(...buttonData)
+            }
 
             let messageData = options.message || {}
             messageData.components = this.row(confirmBtns)

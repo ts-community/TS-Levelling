@@ -1,4 +1,4 @@
-const { PermissionFlagsBits, MessageFlags } = require("discord.js")
+const { PermissionFlagsBits } = require("discord.js")
 const config = require("../../config.json")
 const Drops = require("../../classes/Drops.js")
 
@@ -292,7 +292,7 @@ async run(client, int, tools) {
 
     if (action === "guardar") {
         await tools.fetchSettings().catch(() => null)
-        await int.deferReply({ flags: MessageFlags.Ephemeral })
+        await int.deferReply()
         let doc
         try {
             doc = await client.db.fetch(int.guild.id, ["incomeBackup"]).exec()
