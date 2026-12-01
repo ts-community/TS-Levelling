@@ -636,22 +636,26 @@ module.exports = {
         const isManager = tools.canManageServer(int.member, db.settings.manualPerms)
         const sub = int.options.getSubcommand(false)
         // Permisos: solo gestores. El resto: gestores o roles de la DB.
-        const panelPolicy=Staff.active(int.guildId || int.guild?.id)
+        const guildId=int.guildId || int.guild?.id
+        const tsPolicy=guildId===Drops.MAIN_GUILD_ID
+        const panelPolicy=Staff.active(guildId)
         let manage=true
-        if(panelPolicy){
-            const rank=await Staff.rank(int.user.id)
+        if(tsPolicy){
+            if(sub==='permisos')return tools.warn("En TS gestionan drops Instructor y superiores, además de Staff en Pruebas. El resto del staff puede consultarlos.")
+            const rank=await Staff.permissions(int)
             manage=rank.manage
             if(!rank.read || sub==='permisos' || sub!=='mostrar' && !manage)return int.reply({content:'Permiso insuficiente en TS.',ephemeral:true})
         } else if (sub === "permisos") {
             if (!isManager) return tools.warn("*notMod")
         } else {
-            const canUse = isManager || Drops.canUseDrops({ isManager: false, memberRoles: int.member?.roles?.cache, settings: db.settings })
-            if (!canUse) return tools.warn("*notMod")
+            const access = { guildId, isManager, memberRoles: int.member?.roles?.cache, settings: db.settings }
+            manage = Drops.canUseDrops(access)
+            if (!(sub === "mostrar" ? Drops.canUseDrops({ ...access, readOnly: true }) : manage)) return tools.warn("*notMod")
         }
         if (!db.settings.enabled) return tools.warn("*xpDisabled")
 
         // Defer inmediato: las llamadas a la BD y a UnbelievaBoat tardan.
-        await int.deferReply(panelPolicy ? {ephemeral:true} : {}).catch(() => {})
+        await int.deferReply(panelPolicy || tsPolicy ? {ephemeral:true} : {}).catch(() => {})
         if (sub === "mostrar") return module.exports.runList(client, int, tools, manage)
         if (sub === "eliminar") return module.exports.runDelete(client, int, tools)
         if (sub === "permisos") return module.exports.runPermiso(client, int, tools)
@@ -1057,8 +1061,8 @@ module.exports = {
         collector.on("collect", async interaction => {
             if (!interaction.isStringSelectMenu() && !interaction.isButton()) return
             if (interaction.user.id !== authorId) return tools.denyButton(interaction, "drops")
-            if(Staff.active(guildId)){
-                const rank=await Staff.rank(interaction.user.id)
+            if(guildId===Drops.MAIN_GUILD_ID){
+                const rank=await Staff.permissions(interaction)
                 manage=rank.manage
                 if(!rank.read || interaction.customId!==MENU_ID && !manage)return interaction.reply({content:'Permiso insuficiente en TS.',ephemeral:true})
             }
@@ -1162,7 +1166,8 @@ module.exports = {
             const guildId = int.guildId || int.guild?.id
             if (!focused || !guildId || focused.name !== "drop") return int.respond([])
             const doc = await client.db.fetch(guildId, ["drops", "settings.dropRoles"]).exec().catch(() => null)
-            const allowed = Staff.active(guildId) ? (await Staff.rank(int.user.id)).manage : Drops.canUseDrops({
+            const allowed = guildId===Drops.MAIN_GUILD_ID ? (await Staff.permissions(int)).manage : Drops.canUseDrops({
+                guildId,
                 isManager: !!int.memberPermissions?.has("ManageGuild"),
                 memberRoles: int.member?.roles?.cache,
                 settings: doc?.settings || {},

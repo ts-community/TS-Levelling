@@ -9,9 +9,15 @@ async function rank(actor,request=fetch) {
         return {read:data?.allowed===true,manage:data?.allowed===true && data.canManageDrops===true}
     } catch {return {read:false,manage:false}}
 }
+async function permissions(interaction) {
+    const guildId=interaction.guildId || interaction.guild?.id
+    if(active(guildId)) return rank(interaction.user.id)
+    const member=await interaction.guild?.members?.fetch({user:interaction.user.id,force:true}).catch(()=>null)
+    return {read:Drops.canUseDrops({guildId,memberRoles:member?.roles?.cache,readOnly:true}),manage:Drops.canUseDrops({guildId,memberRoles:member?.roles?.cache})}
+}
 async function guard(interaction,write=true) {
-    if (!active(interaction.guildId || interaction.guild?.id)) return true
-    const result=await rank(interaction.user.id)
+    if ((interaction.guildId || interaction.guild?.id)!==Drops.MAIN_GUILD_ID) return true
+    const result=await permissions(interaction)
     if (write?result.manage:result.read) return true
     await interaction.reply({content:'Permiso insuficiente en TS.',ephemeral:true}).catch(()=>{})
     return false
@@ -23,7 +29,7 @@ function register(app,client) {
         const hash=s=>createHash('sha256').update(String(s||'')).digest()
         if(!key||!timingSafeEqual(hash(key),hash(req.get('x-internal-key'))))return res.status(401).json({error:'No autorizado.'})
         const actor=String(req.get('x-discord-id')||'')
-        if(!(await rank(actor)).manage)return res.status(403).json({error:'Se requiere Instructor o superior.'})
+        if(!(await rank(actor)).manage)return res.status(403).json({error:'Se requiere Instructor o superior, o Staff en Pruebas.'})
         try {
             const body=req.body||{},code=String(req.params.code||'').toUpperCase()
             if(req.method!=='POST' && !/^[A-Z0-9]{6,12}$/.test(code))return res.status(400).json({error:'Código no válido.'})
@@ -56,4 +62,4 @@ function register(app,client) {
     app.patch('/internal/staff/drops/:code',route)
     app.delete('/internal/staff/drops/:code',route)
 }
-module.exports={active,rank,guard,register}
+module.exports={active,rank,permissions,guard,register}

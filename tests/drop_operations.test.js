@@ -5,6 +5,66 @@ const Drops=require('../classes/Drops')
 const Staff=require('../classes/DropStaff')
 const uri=process.env.STAFF_TEST_MONGO
 
+test('en TS gestionan drops los cuatro rangos superiores y Staff en Pruebas; el resto solo consulta', async t => {
+    const {STAFF_ROLE_IDS,DROP_MANAGER_ROLE_IDS}=require('../config/staff')
+    assert.deepEqual(DROP_MANAGER_ROLE_IDS,[
+        '1106553480803516437','1107345436492185753','1106553536839422022',
+        '1202685031219200040','1107331844866846770'
+    ])
+    for(const id of STAFF_ROLE_IDS){
+        const access={guildId:Drops.MAIN_GUILD_ID,memberRoles:new Set([id]),isManager:true,settings:{dropRoles:[{id}]}}
+        assert.equal(Drops.canUseDrops(access),DROP_MANAGER_ROLE_IDS.includes(id),id)
+        assert.equal(Drops.canUseDrops({...access,readOnly:true}),true,id)
+    }
+    assert.equal(Drops.canUseDrops({guildId:Drops.MAIN_GUILD_ID,isManager:true,memberRoles:['cosmetic'],settings:{dropRoles:[{id:'cosmetic'}]}}),false)
+    assert.equal(Drops.canUseDrops({guildId:'other',isManager:true}),true)
+    assert.equal(Drops.canUseDrops({guildId:'other',memberRoles:['custom'],settings:{dropRoles:[{id:'custom'}]}}),true)
+
+    const previous=process.env.STAFF_DROP_POLICY_ENABLED
+    process.env.STAFF_DROP_POLICY_ENABLED='0'
+    t.after(()=>{if(previous===undefined)delete process.env.STAFF_DROP_POLICY_ENABLED;else process.env.STAFF_DROP_POLICY_ENABLED=previous})
+    let roles=['1107331844866846770'],lookups=0
+    const denied=[]
+    const interaction={guild:{id:Drops.MAIN_GUILD_ID,members:{fetch:async query=>{
+        assert.equal(query.force,true);lookups++;return {roles:{cache:new Set(roles)}}
+    }}},user:{id:'123456789'},reply:async payload=>denied.push(payload)}
+    assert.equal(await Staff.guard(interaction),true)
+    roles=['1107329826982989906']
+    assert.equal(await Staff.guard(interaction),false)
+    assert.equal(await Staff.guard(interaction,false),true)
+    roles=[]
+    assert.equal(await Staff.guard(interaction),false)
+    assert.equal(lookups,4)
+    assert.equal(denied.length,2)
+})
+
+test('/drops aplica los permisos de TS también sin la integración de panel activa', async t => {
+    const previous=process.env.STAFF_DROP_POLICY_ENABLED
+    process.env.STAFF_DROP_POLICY_ENABLED='0'
+    t.after(()=>{if(previous===undefined)delete process.env.STAFF_DROP_POLICY_ENABLED;else process.env.STAFF_DROP_POLICY_ENABLED=previous})
+    const command=require('../commands/slash/drops'),calls=[]
+    t.mock.method(command,'runCreate',async()=>calls.push('create'))
+    t.mock.method(command,'runList',async(client,int,tools,manage)=>calls.push(manage?'manage':'read'))
+    for(const [role,canManage] of [['1202685031219200040',true],['1107331844866846770',true],['1107329826982989906',false],['1577092700136808468',false],['other',false]]) {
+        for(const sub of ['mostrar','crear']) {
+            calls.length=0
+            const warnings=[],defers=[]
+            const int={guild:{id:Drops.MAIN_GUILD_ID},user:{id:'123456789'},member:{roles:{cache:new Set([role])}},
+                options:{getSubcommand:()=>sub},deferReply:async data=>defers.push(data),reply:async data=>warnings.push(data)}
+            int.guild.members={fetch:async()=>int.member}
+            const tools={fetchSettings:async()=>({settings:{enabled:true,manualPerms:true,dropRoles:[{id:role}]}}),canManageServer:()=>true,warn:async text=>warnings.push(text)}
+            await command.run({},int,tools)
+            if(canManage || sub==='mostrar' && role!=='other') {
+                assert.deepEqual(calls,[sub==='crear'?'create':canManage?'manage':'read'])
+                assert.deepEqual(defers,[{ephemeral:true}])
+            } else {
+                assert.deepEqual(calls,[])
+                assert.equal(warnings.length,1)
+            }
+        }
+    }
+})
+
 test('doble creación, cambio de cupo con reclamo y conservación del historial',{skip:!uri},async t=>{
     assert.match(uri,/^mongodb:\/\/127\.0\.0\.1:\d+\/?$/)
     const mongoose=require('mongoose'),dbName='drops_qa_'+randomUUID().replaceAll('-','')

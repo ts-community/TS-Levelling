@@ -24,7 +24,6 @@ const RESTART_NOTIFY_CHANNEL_ID = "1569786641910857930"
 
 const memberCleanupInterval = 6 * 60 * 60 * 1000
 const memberCleanupBatchSize = 500
-const staffRoleIds = new Set(MonthlyTop.STAFF_ROLE_IDS)
 const memberFetchCacheTime = 6 * 60 * 60 * 1000
 const memberFetchSpacing = 5000
 const memberFetchBatchSize = 1000
@@ -78,9 +77,9 @@ function hasRetainedProgress(userData, settings) {
     return xp >= minimumXp
 }
 
-function fetchMembersForMaintenance(guild) {
+function fetchMembersForMaintenance(guild, { force = false } = {}) {
     const cached = memberFetchState.get(guild.id)
-    if (cached?.members && Date.now() - cached.timestamp < memberFetchCacheTime) return Promise.resolve(cached.members)
+    if (!force && cached?.complete && cached?.members && Date.now() - cached.timestamp < memberFetchCacheTime) return Promise.resolve(cached.members)
     if (cached?.promise) return cached.promise
 
     const state = cached || {}
@@ -265,41 +264,8 @@ async function ensureMonthlyStaffVote() {
 }
 
 function getMonthlySnapshot(server, members, period) {
-    // Snapshot del mes que acaba (`period`): solo cuenta la actividad cuyo
-    // marcador es ese mes. Quien no habló en ese mes tiene el bruto viejo en
-    // DB (el reset es lógico, nunca se pone a 0) y debe valer 0 aquí; si no,
-    // el top de noviembre saldría con el XP de septiembre de los inactivos.
-    // Tras el fix de stale, quien estuvo activo ese mes tiene el marcador.
-    const users = Object.entries(server.users || {})
-        .map(([id, data]) => {
-            const inPeriod = data?.monthlyPeriod
-                ? String(data.monthlyPeriod) === String(period)
-                : false
-            return {
-                id, data, member: members.get(id),
-                monthlyXP: inPeriod ? (Number(data.monthlyXP) || 0) : 0,
-                monthlyMessages: inPeriod ? (Number(data.monthlyMessages) || 0) : 0,
-            }
-        })
-        .filter(user => user.monthlyXP > 0)
-
-    users.sort((a, b) =>
-        b.monthlyXP - a.monthlyXP
-        || b.monthlyMessages - a.monthlyMessages)
-    const staff = users.filter(user => user.member?.roles.cache.some(role => staffRoleIds.has(role.id)))
-    const membersTop = users.filter(user => !staff.includes(user))
-    const serialize = entries => entries.slice(0, 10).map(user => ({
-        id: user.id,
-        level: client.globalTools.getLevel(user.data.xp || 0, server.settings),
-        xp: user.monthlyXP,
-        messages: user.monthlyMessages
-    }))
-
-    return {
-        staff: serialize(staff),
-        members: serialize(membersTop),
-        totals: { staff: staff.length, members: membersTop.length },
-    }
+    return MonthlyTop.buildMonthlySnapshot(server, members, period,
+        (xp, settings) => client.globalTools.getLevel(xp, settings))
 }
 
 const monthlyMaintenanceLocks = new Set()
@@ -359,8 +325,9 @@ async function processMonthlyMessages(guild, knownServer, knownMembers) {
 
         // Snapshot del mes que acaba (valores guardados = mes anterior, aún
         // sin flipear: son los correctos para el top).
-        const members = knownMembers || await fetchMembersForMaintenance(guild)
-        if (!members) return { dailyReset, monthlyReset }
+        // El premio requiere roles actuales, no un escaneo de hace seis horas.
+        const members = await fetchMembersForMaintenance(guild, { force: true })
+        if (!members || !getMemberScanStatus(guild.id).complete) return { dailyReset, monthlyReset }
         const monthlyTop = getMonthlySnapshot(server, members, previousPeriod)
 
         if (guild.id === MonthlyTop.MAIN_GUILD_ID) {

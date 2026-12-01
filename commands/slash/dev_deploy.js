@@ -117,14 +117,13 @@ async run(client, int, tools) {
     const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
 
     const tsId=require('../../classes/Drops').MAIN_GUILD_ID
-    const staffPolicy=require('../../classes/DropStaff').active(tsId)
     // El override del servidor no cambia los permisos por defecto de las demás guilds.
     const tsDrops=()=>guildDropsDefinition(client.commands.get('drops').metadata)
     if (isPublic) {
         const route = Routes.applicationCommands(process.env.DISCORD_ID)
         rest.put(route, { body: interactionList })
         .then(async () => {
-            if(!undeploy && staffPolicy)await rest.post(Routes.applicationGuildCommands(process.env.DISCORD_ID,tsId),{body:tsDrops()})
+            if(!undeploy)await rest.post(Routes.applicationGuildCommands(process.env.DISCORD_ID,tsId),{body:tsDrops()})
             if (int) int.reply(`**${!undeploy ? `${interactionList.length} global commands registered!` : "Global commands cleared!"}** (Wait a bit, or refresh with Ctrl+R to see changes)`)
             else console.info("Global commands registered!") 
             client.shard.broadcastEval(cl => { cl.application.commands.fetch(); return }) // cache new slash commands
@@ -137,7 +136,7 @@ async run(client, int, tools) {
         
         serverIDs.forEach(id => {
             const route = Routes.applicationGuildCommands(process.env.DISCORD_ID, id)
-            rest.put(route, { body: !undeploy && id===tsId && staffPolicy ? [...interactionList,tsDrops()] : interactionList })
+            rest.put(route, { body: !undeploy && id===tsId ? [...interactionList,tsDrops()] : interactionList })
             .then(() => {
                 let msg = `Dev commands registered to ${id}!`
                 if (int) int.reply(undeploy ? "Dev commands cleared!" : id == int.guild.id ? "Dev commands registered!" : msg)

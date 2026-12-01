@@ -1,0 +1,20 @@
+// Rangos de TS: identidad de staff y permiso específico de gestión de drops.
+const STAFF_ROLE_IDS = [
+    "1106553480803516437", // Fundador
+    "1107345436492185753", // Co-Fundador
+    "1106553536839422022", // Administrador
+    "1202685031219200040", // Instructor
+    "1107329826982989906", // Moderador
+    "1577092700136808468", // Ayudante
+    "1107331844866846770", // Staff en Pruebas
+]
+
+const DROP_MANAGER_ROLE_IDS = [
+    "1106553480803516437",
+    "1107345436492185753",
+    "1106553536839422022",
+    "1202685031219200040",
+    "1107331844866846770",
+]
+
+module.exports = { STAFF_ROLE_IDS, DROP_MANAGER_ROLE_IDS }

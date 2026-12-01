@@ -1,7 +1,6 @@
 const fs = require('node:fs/promises')
 const { REST, Routes } = require('discord.js')
 const { MAIN_GUILD_ID } = require('../classes/Drops')
-const { active } = require('../classes/DropStaff')
 const { guildDropsDefinition } = require('../commands/slash/dev_deploy')
 const { metadata } = require('../commands/slash/drops')
 
@@ -17,7 +16,6 @@ async function syncCommand(rest, applicationId, action = 'status', file) {
     const existing = (await rest.get(route)).find(command => command.name === 'drops' && command.type === 1)
     if (action === 'status') return { guild: MAIN_GUILD_ID, id: existing?.id || null, scope: existing ? 'guild' : 'global' }
     if (!file) throw Error('Indica un archivo de respaldo privado de esta activación.')
-    if (action === 'install' && !active(MAIN_GUILD_ID)) throw Error('La política de drops de TS debe estar activa para instalar el comando.')
     let backup
     try {
         backup = JSON.parse(await fs.readFile(file, 'utf8'))

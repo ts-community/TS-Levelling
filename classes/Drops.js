@@ -10,6 +10,7 @@
 // 8 caracteres (= ^8 combinaciones criptográficas: inviable adivinarlos por
 // script, y aun así el enlace lleva rate limit anti-fuerza-bruta).
 const CODE_LENGTH = 8
+const { STAFF_ROLE_IDS, DROP_MANAGER_ROLE_IDS } = require("../config/staff.js")
 // Sin caracteres ambiguos (0/O, 1/I/L) para dictarlos sin errores.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
@@ -83,13 +84,17 @@ const LIMITS = {
     nameMax: 40,
 }
 
-// ¿Puede usar /drops? Gestores siempre; si no, roles de la allowlist
-// (settings.dropRoles [{ id }]). memberRoles: colección con .has(id).
-function canUseDrops({ isManager, memberRoles, settings }) {
-    if (isManager) return true
-    const allowed = Array.isArray(settings?.dropRoles)
+function dropRoleIds(guildId, settings, readOnly = false) {
+    if (String(guildId) === MAIN_GUILD_ID) return readOnly ? STAFF_ROLE_IDS : DROP_MANAGER_ROLE_IDS
+    return Array.isArray(settings?.dropRoles)
         ? settings.dropRoles.map(r => String(r?.id || "")).filter(Boolean)
         : []
+}
+
+// En TS la lista es explícita; fuera de TS se conservan gestores y allowlist.
+function canUseDrops({ guildId, isManager, memberRoles, settings, readOnly = false }) {
+    if (String(guildId) !== MAIN_GUILD_ID && isManager) return true
+    const allowed = dropRoleIds(guildId, settings, readOnly)
     if (!allowed.length) return false
     try {
         if (memberRoles && typeof memberRoles.has === "function") {
@@ -989,6 +994,7 @@ async function setBoatBalance(guildId, userId, amount, reason = "Income", fetchI
 }
 
 module.exports = {
+    dropRoleIds,
     manageDrop,
     CODE_LENGTH,
     CODE_ALPHABET,

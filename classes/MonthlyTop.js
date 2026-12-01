@@ -6,6 +6,7 @@ const {
     TextDisplayBuilder,
 } = require("discord.js")
 const Drops = require("./Drops.js")
+const { STAFF_ROLE_IDS } = require("../config/staff.js")
 
 const MAIN_GUILD_ID = Drops.MAIN_GUILD_ID
 const TOP_SIZE = 5
@@ -13,13 +14,6 @@ const PODIUM_SIZE = 3
 
 const REWARD_COINS = [500000, 300000, 200000, 100000, 100000]
 
-const STAFF_ROLE_IDS = [
-    "1106553480803516437",
-    "1107345436492185753",
-    "1106553536839422022",
-    "1202685031219200040",
-    "1107329826982989906",
-]
 const LEGACY_STAFF_TOP_ROLES = [
     "1566503897747427489",
     "1566503915825004696",
@@ -179,6 +173,31 @@ function monthlyUserStats(server, period, userId) {
         monthlyXP: inPeriod ? (Number(data.monthlyXP) || 0) : 0,
         monthlyMessages: inPeriod ? (Number(data.monthlyMessages) || 0) : 0,
         totalXP: Number(data?.xp) || 0,
+    }
+}
+
+// Compartir el mismo criterio con las candidaturas del staff. No clasificar
+// como miembro normal a alguien cuyos roles no se han podido consultar.
+function buildMonthlySnapshot(server, members, period, getLevel) {
+    const users = Object.entries(server.users || {})
+        .map(([id, data]) => ({
+            id, data, member: members.get(id),
+            ...monthlyUserStats(server, period, id),
+        }))
+        .filter(user => user.member && !user.member.user?.bot && user.monthlyXP > 0)
+        .sort((a, b) => b.monthlyXP - a.monthlyXP || b.monthlyMessages - a.monthlyMessages)
+    const staff = users.filter(user => hasStaffRole(user.member))
+    const regular = users.filter(user => !hasStaffRole(user.member))
+    const serialize = entries => entries.slice(0, 10).map(user => ({
+        id: user.id,
+        level: getLevel(user.data.xp || 0, server.settings),
+        xp: user.monthlyXP,
+        messages: user.monthlyMessages,
+    }))
+    return {
+        staff: serialize(staff),
+        members: serialize(regular),
+        totals: { staff: staff.length, members: regular.length },
     }
 }
 
@@ -722,6 +741,7 @@ module.exports = {
     buildRewardSection,
     buildRoleAssignments,
     buildStaffCandidates,
+    buildMonthlySnapshot,
     buildStaffVoteContent,
     buildStaffWinnerEntry,
     startStaffVote,

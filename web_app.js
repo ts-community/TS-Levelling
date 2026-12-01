@@ -474,7 +474,7 @@ async function handleDropClaim(req, res) {
             const member = await guild.members.fetch({ user: ctx.userId, force: true }).catch(() => null)
             if (!member) return null
             const manager = guild.ownerId === member.id || member.permissions.has('Administrator') || member.permissions.has('ManageGuild')
-            if (!manager && !ctx.roles.some(id => member.roles.cache.has(id))) return null
+            if (!(ctx.strict ? ctx.roles.some(id => member.roles.cache.has(id)) : manager || ctx.roles.some(id => member.roles.cache.has(id)))) return null
             return { allowed: true, names: Object.fromEntries(ctx.ids.map(id => {
                 const claimant = guild.members.cache.get(id)
                 return [id, claimant?.displayName || cl.users.cache.get(id)?.username || id]
@@ -482,7 +482,7 @@ async function handleDropClaim(req, res) {
                 const claimant = guild.members.cache.get(id) || cl.users.cache.get(id)
                 return [id, claimant?.displayAvatarURL?.({ size: 64 }) || '']
             })) }
-        }, { context: { guildId, userId: String(user.id), ids, roles: (settingsDoc?.settings?.dropRoles || []).map(r => String(r.id)) } })
+        }, { context: { guildId, userId: String(user.id), ids, strict: guildId === Drops.MAIN_GUILD_ID, roles: Drops.dropRoleIds(guildId, settingsDoc?.settings, true) } })
         const staffData = staff.find(result => result?.allowed)
         if (!staffData) return res.status(403).send(renderCelebrationPage({ title: 'Acceso restringido', message: 'Necesitas permisos para consultar la gestión de drops.', badge: 'shield', celebration: false }))
         const catalog = await timed('drop_catalog', () => client.db.fetch(guildId, ['drops']).exec().catch(() => null))

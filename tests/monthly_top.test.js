@@ -265,6 +265,56 @@ function makeStaffMember(id, displayName, roleIds = [MonthlyTop.STAFF_ROLE_IDS[0
     }
 }
 
+test("los siete roles del staff quedan fuera del top de miembros y dentro de las candidaturas", () => {
+    const roleIds = [
+        "1106553480803516437", "1107345436492185753", "1106553536839422022",
+        "1202685031219200040", "1107329826982989906", "1577092700136808468",
+        "1107331844866846770",
+    ]
+    assert.deepEqual(MonthlyTop.STAFF_ROLE_IDS, roleIds)
+    const period = "2026-11"
+    const members = new Map()
+    const users = {}
+    for (const [index, roleId] of roleIds.entries()) {
+        const id = `staff${index}`
+        members.set(id, makeStaffMember(id, id, [roleId]))
+        users[id] = { monthlyPeriod: period, monthlyXP: 10000 + index, monthlyMessages: 50, xp: 20000 }
+    }
+    for (let index = 0; index < 6; index++) {
+        const id = `member${index}`
+        members.set(id, makeStaffMember(id, id, []))
+        users[id] = { monthlyPeriod: period, monthlyXP: 1000 - index, monthlyMessages: 10, xp: 2000 }
+    }
+    const server = { users, settings: {} }
+    const result = MonthlyTop.buildMonthlySnapshot(server, members, period, () => 10)
+    assert.deepEqual(result.members.map(user => user.id), Array.from({ length: 6 }, (_, index) => `member${index}`))
+    assert.equal(result.staff.length, 7)
+    assert.deepEqual(result.totals, { staff: 7, members: 6 })
+    assert.equal(MonthlyTop.buildStaffCandidates(server, members, period).length, 7)
+    assert.deepEqual(result.members[0], { id: "member0", level: 10, xp: 1000, messages: 10 })
+})
+
+test("el cierre mensual excluye desconocidos, bots y periodos viejos y desempata por mensajes", () => {
+    const period = "2026-11"
+    const data = (monthlyXP, monthlyMessages, monthlyPeriod = period) => ({ monthlyXP, monthlyMessages, monthlyPeriod, xp: 10000 })
+    const bot = makeStaffMember("bot", "Bot", [])
+    bot.user.bot = true
+    const members = new Map([
+        ["bot", bot],
+        ["old", makeStaffMember("old", "Antiguo", [])],
+        ["untagged", makeStaffMember("untagged", "Sin periodo", [])],
+        ["a", makeStaffMember("a", "A", [])],
+        ["b", makeStaffMember("b", "B", [])],
+    ])
+    const result = MonthlyTop.buildMonthlySnapshot({ users: {
+        absent: data(99999, 99), bot: data(99999, 99),
+        old: data(99999, 99, "2026-10"), untagged: { monthlyXP: 99999 },
+        a: data(100, 1), b: data(100, 2),
+    } }, members, period, () => 5)
+    assert.deepEqual(result.members.map(user => user.id), ["b", "a"])
+    assert.deepEqual(result.totals, { staff: 0, members: 2 })
+})
+
 test("la votación solo nomina staff y ordena por actividad del mes", () => {
     const members = new Map([
         ["s1", makeStaffMember("s1", "Staff Uno")],
