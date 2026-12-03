@@ -104,7 +104,7 @@ test("income guardar stores coins and income roles from the API and guild", asyn
     const original = Drops.fetchBoatLeaderboardAll
     const originalToken = process.env.UNBELIEVABOAT_TOKEN
     Drops.fetchBoatLeaderboardAll = async () => [
-        { user_id: "1", total: 1234 },
+        { user_id: "1", cash: 234, bank: 1000, total: 1234 },
         { user_id: "2", total: 50 },
         { user_id: "3", total: 0 },
         { user_id: "9", total: 999 },
@@ -124,7 +124,7 @@ test("income guardar stores coins and income roles from the API and guild", asyn
     const backup = writes[0].update.$set.incomeBackup
     assert.equal(backup.savedBy, "admin-1")
     assert.deepEqual(Object.keys(backup.users).sort(), ["1", "2", "3", "9"])
-    assert.deepEqual(backup.users["1"], { coins: 1234, roles: [ROLE_A] })
+    assert.deepEqual(backup.users["1"], { coins: 1234, cash: 234, bank: 1000, roles: [ROLE_A] })
     assert.deepEqual(backup.users["2"], { coins: 50, roles: [] })
     assert.deepEqual(backup.users["3"], { coins: 0, roles: [ROLE_B, ROLE_C] })
     assert.deepEqual(backup.users["9"], { coins: 999, roles: [] })
@@ -220,6 +220,22 @@ test("setBoatBalance PUTs the exact total into the bank", async () => {
     assert.equal(requests[0].options.method, "PUT")
     assert.match(requests[0].url, /guilds\/guild-1\/users\/user-1$/)
     assert.deepEqual(JSON.parse(requests[0].options.body), { cash: 0, bank: 5000, reason: "Reinicio income" })
+})
+
+test("setBoatBalanceParts sends the original cash and bank without moving funds", async () => {
+    const original = process.env.UNBELIEVABOAT_TOKEN
+    process.env.UNBELIEVABOAT_TOKEN = "test"
+    try {
+        await Drops.setBoatBalanceParts("guild-1", "user-1", { cash: 2000, bank: 3000 }, "Restauración income", async (url, options) => {
+            assert.match(url, /guilds\/guild-1\/users\/user-1$/)
+            assert.equal(options.method, "PUT")
+            assert.deepEqual(JSON.parse(options.body), { cash: 2000, bank: 3000, reason: "Restauración income" })
+            return { ok: true, status: 200, json: async () => ({}) }
+        })
+    } finally {
+        if (original === undefined) delete process.env.UNBELIEVABOAT_TOKEN
+        else process.env.UNBELIEVABOAT_TOKEN = original
+    }
 })
 
 // Los dobles de API evitan tocar Discord, Boat o la base de datos real.
@@ -319,6 +335,30 @@ test("income saves and restores balances of absent accounts", async () => withBo
     const confirmation = await command.run(client, restore.int, fakeTools(restore.warnings))
     await confirmation.onClick(true, { edit: async () => {} })
     assert.deepEqual(balances, [{ guildId: "guild-1", userId: "9", amount: 999 }])
+}))
+
+test("income round-trips the split and warns about accounts with only a total", async () => withBoatMocks(async legacyWrites => {
+    const client = backupClient()
+    const originalSetParts = Drops.setBoatBalanceParts
+    const splitWrites = []
+    Drops.fetchBoatLeaderboardAll = async () => [
+        { user_id: "1", cash: 2000, bank: 3000, total: 5000 },
+        { user_id: "2", total: 700 },
+    ]
+    Drops.setBoatBalanceParts = async (guildId, userId, parts) => splitWrites.push({ guildId, userId, ...parts })
+    try {
+        const save = fakeInteraction("guardar")
+        await command.run(client, save.int, fakeTools(save.warnings))
+        assert.deepEqual(client.doc.incomeBackup.users["1"], { coins: 5000, cash: 2000, bank: 3000, roles: [] })
+        const restore = fakeInteraction("cargar")
+        const confirmation = await command.run(client, restore.int, fakeTools(restore.warnings))
+        assert.match(confirmation.message.content, /1\*\* cuentas no tienen efectivo y banco/)
+        await confirmation.onClick(true, { edit: async () => {} })
+        assert.deepEqual(splitWrites, [{ guildId: "guild-1", userId: "1", cash: 2000, bank: 3000 }])
+        assert.deepEqual(legacyWrites, [{ guildId: "guild-1", userId: "2", amount: 700 }])
+    } finally {
+        Drops.setBoatBalanceParts = originalSetParts
+    }
 }))
 
 test("income blocks concurrent save, reset and restore and releases the lock on failure", async () => withBoatMocks(async balances => {

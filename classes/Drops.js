@@ -979,18 +979,28 @@ async function fetchBoatLeaderboardAll(guildId, { limit = 1000, sort = "total", 
     return all
 }
 
-// Fija el saldo TOTAL del usuario (todo al banco, cash a 0). Lanza si falla.
-async function setBoatBalance(guildId, userId, amount, reason = "Income", fetchImpl = fetch) {
+// Permite restaurar efectivo y banco por separado, sin alterar su reparto.
+async function setBoatBalanceParts(guildId, userId, { cash, bank }, reason = "Income", fetchImpl = fetch) {
     if (!boatEnabled()) throw new Error("boat-disabled")
-    const total = Math.min(2147483647, Math.max(0, Math.round(Number(amount) || 0)))
+    for (const amount of [cash, bank]) {
+        if (!Number.isInteger(amount) || amount < -2147483648 || amount > 2147483647) {
+            throw new RangeError("boat-invalid-balance")
+        }
+    }
     return boatJson(
         `https://unbelievaboat.com/api/v1/guilds/${encodeURIComponent(guildId)}/users/${encodeURIComponent(userId)}`,
         {
             method: "PUT",
-            body: JSON.stringify({ cash: 0, bank: total, reason: String(reason).slice(0, 64) }),
+            body: JSON.stringify({ cash, bank, reason: String(reason).slice(0, 64) }),
         },
         fetchImpl,
     )
+}
+
+// Reinicio: mantiene el comportamiento histórico de poner todo en el banco.
+async function setBoatBalance(guildId, userId, amount, reason = "Income", fetchImpl = fetch) {
+    const total = Math.min(2147483647, Math.max(0, Math.round(Number(amount) || 0)))
+    return setBoatBalanceParts(guildId, userId, { cash: 0, bank: total }, reason, fetchImpl)
 }
 
 module.exports = {
@@ -1021,6 +1031,7 @@ module.exports = {
     boatBalanceTotal,
     fetchBoatLeaderboardAll,
     setBoatBalance,
+    setBoatBalanceParts,
     grantDropRole,
     revokeDropRole,
     COIN_PRESETS,

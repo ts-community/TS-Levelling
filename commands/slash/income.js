@@ -71,7 +71,15 @@ function normalizeCoins(value) {
     return Math.min(MAX_BALANCE, Math.max(0, Math.round(Number(value) || 0)))
 }
 
-// Guarda en DB el saldo actual (total de Boat) y los roles de income de
+function balanceParts(data) {
+    const cash = data?.cash
+    const bank = data?.bank
+    return [cash, bank].every(amount => Number.isInteger(amount) && amount >= -2147483648 && amount <= MAX_BALANCE)
+        ? { cash, bank }
+        : null
+}
+
+// Guarda en DB el saldo actual (efectivo y banco, si Boat los devuelve) y los roles de income de
 // cada miembro. No escribe en la API: solo lee el leaderboard.
 async function saveBackup(client, guild, userId, progress, expectedSavedAt) {
     const doc = await client.db.fetch(guild.id, ["incomeBackup"]).exec()
@@ -85,7 +93,8 @@ async function saveBackup(client, guild, userId, progress, expectedSavedAt) {
     for (const user of boatUsers) {
         const id = String(user?.user_id || "")
         if (!id) continue
-        balances.set(id, normalizeCoins(user?.total ?? Drops.boatBalanceTotal(user)))
+        const parts = balanceParts(user)
+        balances.set(id, { coins: normalizeCoins(user?.total ?? Drops.boatBalanceTotal(user)), ...parts })
     }
 
     await progress(`💾 Leyendo miembros... (${balances.size} cuentas en la API)`, true)
@@ -94,8 +103,8 @@ async function saveBackup(client, guild, userId, progress, expectedSavedAt) {
     const users = {}
     // Reiniciar afecta a todas las cuentas de Boat, incluidas las ausentes.
     // Conservarlas permite restaurar su saldo aunque no estén en Discord.
-    for (const [id, coins] of balances) {
-        users[id] = { coins, roles: [] }
+    for (const [id, balance] of balances) {
+        users[id] = { ...balance, roles: [] }
     }
     let withRoles = 0
     for (const member of members.values()) {
@@ -103,7 +112,7 @@ async function saveBackup(client, guild, userId, progress, expectedSavedAt) {
         const roles = incomeRolesOf(member)
         const hasBalance = balances.has(member.id)
         if (!hasBalance && !roles.length) continue
-        users[member.id] = { coins: balances.get(member.id) ?? 0, roles }
+        users[member.id] = { ...(balances.get(member.id) ?? { coins: 0, cash: 0, bank: 0 }), roles }
         if (roles.length) withRoles++
     }
 
@@ -157,7 +166,9 @@ async function restoreBackup(client, guild, progress, expectedSavedAt) {
     for (let index = 0; index < entries.length; index++) {
         const [userId, data] = entries[index]
         try {
-            await Drops.setBoatBalance(guild.id, userId, normalizeCoins(data?.coins), "Restauración income")
+            const parts = balanceParts(data)
+            if (parts) await Drops.setBoatBalanceParts(guild.id, userId, parts, "Restauración income")
+            else await Drops.setBoatBalance(guild.id, userId, normalizeCoins(data?.coins), "Restauración income")
             coinsOk++
         } catch {
             coinsFail++
@@ -341,13 +352,18 @@ async run(client, int, tools) {
         }
         const backup = doc?.incomeBackup
         const expectedSavedAt = backup?.savedAt
-        const count = Object.keys(backup?.users || {}).length
+        const savedUsers = Object.values(backup?.users || {})
+        const count = savedUsers.length
         if (!count) return tools.warn("No hay datos guardados. Usa /income guardar primero.")
 
         const savedAt = Number(backup.savedAt) ? ` del <t:${Math.floor(Number(backup.savedAt) / 1000)}:f>` : ""
+        const withoutSplit = savedUsers.filter(data => !balanceParts(data)).length
+        const splitWarning = withoutSplit
+            ? `\n⚠️ **${tools.commafy(withoutSplit)}** cuentas no tienen efectivo y banco por separado en la copia: su total irá al banco.`
+            : ""
         return tools.createConfirmationButtons({
             message: {
-                content: `♻️ ¿Restaurar **${tools.commafy(count)}** miembros desde el respaldo${savedAt}?\nSe pondrán sus monedas y sus roles de income guardados y se quitarán los roles del evento de economía.`,
+                content: `♻️ ¿Restaurar **${tools.commafy(count)}** miembros desde el respaldo${savedAt}?\nSe pondrán sus monedas y sus roles de income guardados y se quitarán los roles del evento de economía.${splitWarning}`,
             },
             buttons: ["Restaurar", "Cancelar"],
             secs: 30,
