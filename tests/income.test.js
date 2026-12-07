@@ -44,7 +44,7 @@ function fakeInteraction(action, { admin = true, amount = null } = {}) {
         guild: {
             id: "guild-1",
             members: {
-                fetch: async () => int.guild.members.cache,
+                list: async () => int.guild.members.cache,
                 cache: new Collection(),
             },
         },
@@ -288,7 +288,7 @@ for (const action of ["guardar", "cargar", "reiniciar"]) {
         const { int, replies, warnings } = fakeInteraction(action)
         const member = fakeMember("1", [ROLE_A, EVENT_A])
         int.guild.members.cache.set("1", member)
-        int.guild.members.fetch = async () => { throw new Error("Discord unavailable") }
+        int.guild.members.list = async () => { throw new Error("Discord unavailable") }
         const client = backupClient(action === "cargar"
             ? { incomeBackup: { savedAt: 1, users: { "1": { coins: 123, roles: [ROLE_A] } } } }
             : {})
@@ -304,6 +304,25 @@ for (const action of ["guardar", "cargar", "reiniciar"]) {
         assert.match((action === "guardar" ? replies : edits).at(-1).content, /Operación cancelada sin modificar/)
     }))
 }
+
+test("income reads every member page over REST instead of the gateway", async () => withBoatMocks(async () => {
+    const { int, replies, warnings } = fakeInteraction("guardar")
+    const pageOne = new Collection()
+    for (let i = 1; i <= 1000; i++) pageOne.set(String(i), fakeMember(String(i), [ROLE_A]))
+    const pageTwo = new Collection()
+    pageTwo.set("1001", fakeMember("1001", [ROLE_A]))
+    const calls = []
+    int.guild.members.list = async ({ limit, after }) => {
+        calls.push({ limit, after })
+        return after === "0" ? pageOne : pageTwo
+    }
+    const client = backupClient()
+    await command.run(client, int, fakeTools(warnings))
+
+    assert.deepEqual(calls, [{ limit: 1000, after: "0" }, { limit: 1000, after: "1000" }])
+    assert.equal(Object.keys(client.doc.incomeBackup.users).length, 1001)
+    assert.match(replies.at(-1).content, /Con roles de income: \*\*1\.001\*\*/)
+}))
 
 test("income guardar preserves an existing backup unless overwrite is confirmed", async () => withBoatMocks(async () => {
     const client = backupClient({ incomeBackup: { savedAt: 1, users: { "1": { coins: 123, roles: [ROLE_A] } } } })
@@ -366,7 +385,7 @@ test("income blocks concurrent save, reset and restore and releases the lock on 
         assert.equal(client.writes.length, 0)
         assert.deepEqual(balances, [])
     } finally {
-        reset.int.guild.members.fetch = async () => { throw new Error("Discord unavailable") }
+        reset.int.guild.members.list = async () => { throw new Error("Discord unavailable") }
         unblock([])
         await running
     }

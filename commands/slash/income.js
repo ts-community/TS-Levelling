@@ -20,6 +20,10 @@ const MAX_BALANCE = 2147483647
 // Discord. El mensaje de progreso se edita como mucho cada 2 s.
 const WRITE_DELAY_MS = 300
 const PROGRESS_INTERVAL_MS = 2000
+const MEMBER_FETCH_BATCH_SIZE = 1000
+const MEMBER_FETCH_PAGE_DELAY_MS = 500
+const MEMBER_FETCH_MAX_RETRIES = 2
+const MEMBER_FETCH_RETRY_DELAY_MS = 500
 const activeOperations = new Set()
 
 // Protege las tres acciones, también cuando se ejecutan desde un botón.
@@ -35,15 +39,36 @@ async function withOperation(guildId, progress, operation) {
     }
 }
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+// Lee todos los miembros por REST paginado en vez de guild.members.fetch():
+// ese último usa el gateway (RequestGuildMembers), que caduca a los 120 s y
+// Discord limita con fuerza en servidores grandes, que es lo que hacía fallar
+// /income. Aquí se pide de 1000 en 1000 y se reintenta cada página.
 async function requireGuildMembers(guild) {
-    try {
-        return await guild.members.fetch()
-    } catch {
-        throw new Error("No se pudieron leer todos los miembros. Operación cancelada sin modificar saldos, roles ni respaldo; vuelve a intentarlo.")
+    const members = new Map()
+    let after = "0"
+    let attempt = 0
+    while (true) {
+        try {
+            const batch = await guild.members.list({ limit: MEMBER_FETCH_BATCH_SIZE, after })
+            batch.forEach((member, id) => members.set(id, member))
+            if (batch.size < MEMBER_FETCH_BATCH_SIZE) return members
+            const nextAfter = batch.lastKey()
+            if (!nextAfter || nextAfter === after) throw new Error("La paginación de miembros no avanzó.")
+            after = nextAfter
+            attempt = 0
+            await sleep(MEMBER_FETCH_PAGE_DELAY_MS)
+        } catch (error) {
+            attempt++
+            if (attempt > MEMBER_FETCH_MAX_RETRIES) {
+                console.warn(`Could not list guild members in ${guild.id}:`, error.message)
+                throw new Error("No se pudieron leer todos los miembros. Operación cancelada sin modificar saldos, roles ni respaldo; vuelve a intentarlo.")
+            }
+            await sleep(MEMBER_FETCH_RETRY_DELAY_MS * attempt)
+        }
     }
 }
-
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 function rolesOf(member, roleIds) {
     if (!member?.roles?.cache) return []
