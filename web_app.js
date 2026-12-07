@@ -324,7 +324,7 @@ app.get("/easteregg", async function(req, res) {
         kicker: "Ya lo tienes",
         status: "claimed",
         celebration: "soft",
-        detailsHtml: rewardDetail(`${eggDesc} — ya la recibiste la primera vez.`) + progressDetail,
+        detailsHtml: rewardDetail(`${eggDesc}. Ya la recibiste la primera vez.`) + progressDetail,
         actionsHtml: serverButtons(guildId),
     }))
 })

@@ -287,6 +287,16 @@ const STAT_RECORD_IDS = {
     pokemon: "pokemon",
     voz: "voice_time",
 }
+const RECORD_CATEGORY_ACCENTS = {
+    actividad: 0x4aa8ff,
+    comunidad: 0xff6b4a,
+    canales: 0x3ddc84,
+    voz: 0x9b7bff,
+}
+const STAT_RECORD_CATEGORIES = Object.fromEntries(recordsConfig.categories
+    .flatMap(category => category.records.map(record => [record.id, category.id])))
+const STAT_ACCENT_COLORS = Object.fromEntries(Object.entries(STAT_RECORD_IDS)
+    .map(([stat, recordId]) => [stat, RECORD_CATEGORY_ACCENTS[STAT_RECORD_CATEGORIES[recordId]]]))
 
 function statUnit(mode, value) {
     if (Number(value) === 1 && mode.one) return mode.one
@@ -741,7 +751,7 @@ async run(client, int, tools) {
         const dominantRank = ranks.find(rankData => rankData.rank === dominantRankName)
         const statMode = STAT_MODES[viewKey] || null
         const pageAccentColor = statMode
-            ? accentColor
+            ? STAT_ACCENT_COLORS[viewKey] ?? accentColor
             : viewKey === "xp_dia"
             ? 0xffd166
             : viewKey === "xp_mes"
@@ -1036,6 +1046,8 @@ module.exports.dailyMessageVariants = dailyMessageVariants
 module.exports.statLineVariants = statLineVariants
 module.exports.STAT_MODES = STAT_MODES
 module.exports.statUnit = statUnit
+module.exports.STAT_ACCENT_COLORS = STAT_ACCENT_COLORS
+module.exports.STAT_RECORD_CATEGORIES = STAT_RECORD_CATEGORIES
 module.exports.buildStatEntryLine = buildStatEntryLine
 module.exports.topVoiceText = topVoiceText
 module.exports.topVoiceTextShort = topVoiceTextShort

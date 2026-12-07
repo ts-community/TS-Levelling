@@ -156,7 +156,7 @@ function buildInspectMenu(rows, selectedCode) {
         menu.addOptions(new StringSelectMenuOptionBuilder()
             .setLabel(String(drop.name || `Drop ${code}`).slice(0, 100))
             .setValue(code)
-            .setDescription(`${code} — ${fmtInt(claimed)}/${fmtInt(drop.maxClaims)} usos`))
+            .setDescription(`${code} - ${fmtInt(claimed)}/${fmtInt(drop.maxClaims)} usos`))
     }
     return menu
 }
@@ -229,6 +229,13 @@ function buildDropDetailContainer(rows, row, base, guildId, tools) {
 // Todas las respuestas van en Componentes V2 y visibles.
 const V2 = { components: c => ({ components: [c], flags: [MessageFlags.IsComponentsV2], allowedMentions: { parse: [] } }) }
 const say = (int, container) => int.editReply(V2.components(container))
+const warnPublic = (int, tools, message) => {
+    if (message.startsWith("*")) message = tools.errors[message.slice(1)] || message
+    const data = { content: tools.errors[message] || message }
+    if (int.deferred) return int.editReply(data)
+    if (int.replied) return int.followUp(data)
+    return int.reply(data)
+}
 
 // ─── Asistente /drops crear ─────────────────────────────────────────────────
 // Un único mensaje con dos vistas: el panel principal y el selector de un
@@ -632,7 +639,7 @@ module.exports = {
 
     async run(client, int, tools) {
         let db = await tools.fetchSettings(int.user?.id)
-        if (!db) return tools.warn("*noData")
+        if (!db) return warnPublic(int, tools, "*noData")
         const isManager = tools.canManageServer(int.member, db.settings.manualPerms)
         const sub = int.options.getSubcommand(false)
         // Permisos: solo gestores. El resto: gestores o roles de la DB.
@@ -641,21 +648,21 @@ module.exports = {
         const panelPolicy=Staff.active(guildId)
         let manage=true
         if(tsPolicy){
-            if(sub==='permisos')return tools.warn("En TS gestionan drops Instructor y superiores. Moderador, Ayudante y Staff en Pruebas solo pueden consultarlos.")
+            if(sub==='permisos')return warnPublic(int, tools, "En TS gestionan drops Instructor y superiores. Moderador, Ayudante y Staff en Pruebas solo pueden consultarlos.")
             const rank=await Staff.permissions(int)
             manage=rank.manage
-            if(!rank.read || sub==='permisos' || sub!=='mostrar' && !manage)return int.reply({content:'Permiso insuficiente en TS.',ephemeral:true})
+            if(!rank.read || sub==='permisos' || sub!=='mostrar' && !manage)return int.reply({content:'Permiso insuficiente en TS.'})
         } else if (sub === "permisos") {
-            if (!isManager) return tools.warn("*notMod")
+            if (!isManager) return warnPublic(int, tools, "*notMod")
         } else {
             const access = { guildId, isManager, memberRoles: int.member?.roles?.cache, settings: db.settings }
             manage = Drops.canUseDrops(access)
-            if (!(sub === "mostrar" ? Drops.canUseDrops({ ...access, readOnly: true }) : manage)) return tools.warn("*notMod")
+            if (!(sub === "mostrar" ? Drops.canUseDrops({ ...access, readOnly: true }) : manage)) return warnPublic(int, tools, "*notMod")
         }
-        if (!db.settings.enabled) return tools.warn("*xpDisabled")
+        if (!db.settings.enabled) return warnPublic(int, tools, "*xpDisabled")
 
-        // Defer inmediato: las llamadas a la BD y a UnbelievaBoat tardan.
-        await int.deferReply(panelPolicy || tsPolicy ? {ephemeral:true} : {}).catch(() => {})
+        // Todos los comandos /drops responden de forma pública.
+        await int.deferReply().catch(() => {})
         if (sub === "mostrar") return module.exports.runList(client, int, tools, manage)
         if (sub === "eliminar") return module.exports.runDelete(client, int, tools)
         if (sub === "permisos") return module.exports.runPermiso(client, int, tools)
@@ -703,7 +710,7 @@ module.exports = {
             try { const sub=await i.awaitModalSubmit({filter:s=>s.customId===modalId && s.user.id===authorId,time:120000}); return await Staff.guard(sub)?sub:null }
             catch { return null }
         }
-        const errorReply = (sub, content) => sub.reply({ content, ephemeral: true }).catch(() => {})
+        const errorReply = (sub, content) => sub.reply({ content }).catch(() => {})
 
         const sent = await int.editReply(V2.components(render())).catch(() => null)
         if (!sent) return
@@ -728,7 +735,7 @@ module.exports = {
                         await i.deferUpdate().catch(() => {})
                         await storePromise
                         if (!storeItems?.length) {
-                            return i.followUp({ content: storeError ? "No pude leer la tienda de UnbelievaBoat." : "La tienda está vacía.", ephemeral: true }).catch(() => {})
+                            return i.followUp({ content: storeError ? "No pude leer la tienda de UnbelievaBoat." : "La tienda está vacía." }).catch(() => {})
                         }
                         view = "item"
                         return i.editReply(V2.components(render())).catch(() => {})
@@ -865,7 +872,7 @@ module.exports = {
                         return
                     }
                     if (!collector.ended) await i.editReply(V2.components(render())).catch(() => {})
-                    await i.followUp({ content: "No se pudo crear el drop: revisa los premios e inténtalo de nuevo.", ephemeral: true }).catch(() => {})
+                    await i.followUp({ content: "No se pudo crear el drop: revisa los premios e inténtalo de nuevo." }).catch(() => {})
                 } finally { busy = false }
                 return
             }
@@ -916,7 +923,7 @@ module.exports = {
             await Drops.deleteDrop(client, guildId, code)
         } catch (e) {
             console.error("[drops:eliminar]", e?.message)
-            return tools.warn("No se pudo eliminar el drop. Inténtalo de nuevo.")
+            return warnPublic(int, tools, "No se pudo eliminar el drop. Inténtalo de nuevo.")
         }
         const claimed = Array.isArray(drop.claims) ? drop.claims.length : 0
         container.addTextDisplayComponents(textBuilder(`## 🗑️ Drop eliminado: ${drop.name || "Drop"} \`${code}\``))
@@ -996,7 +1003,6 @@ module.exports = {
                     content: isUses
                         ? `Pon un número de usos entre ${USES_BOUNDS.min} y ${USES_BOUNDS.max}.`
                         : `Pon un número de horas entre ${HOURS_BOUNDS.min} y ${HOURS_BOUNDS.max}.`,
-                    ephemeral: true,
                 }).catch(() => {})
             }
             try {
@@ -1004,15 +1010,15 @@ module.exports = {
                 const doc = await client.db.fetch(guildId, [`drops.${code}`]).exec().catch(() => null)
                 const drop = doc?.drops?.[code]
                 if (!drop) {
-                    return submitted.followUp({ content: "Ese drop ya no existe. Reabre /drops mostrar.", ephemeral: true }).catch(() => {})
+                    return submitted.followUp({ content: "Ese drop ya no existe. Reabre /drops mostrar." }).catch(() => {})
                 }
                 if (isUses) {
                     if (drop.allow?.length) {
-                        return submitted.followUp({ content: "Con reservados, los usos son el número de reservados.", ephemeral: true }).catch(() => {})
+                        return submitted.followUp({ content: "Con reservados, los usos son el número de reservados." }).catch(() => {})
                     }
                     const total = Number(drop.maxClaims) + parsed.value
                     if (total > Drops.LIMITS.usesMax) {
-                        return submitted.followUp({ content: `Se pasaría del máximo (${tools.commafy(Drops.LIMITS.usesMax)} usos).`, ephemeral: true }).catch(() => {})
+                        return submitted.followUp({ content: `Se pasaría del máximo (${tools.commafy(Drops.LIMITS.usesMax)} usos).` }).catch(() => {})
                     }
                     await client.db.update(guildId, { $set: { [`drops.${code}.maxClaims`]: total }, $inc:{[`drops.${code}.revision`]:1} }).exec()
                 } else {
@@ -1021,7 +1027,7 @@ module.exports = {
                 selected = code
                 await refresh(submitted)
             } catch {
-                try { await submitted.followUp({ content: "No se pudo actualizar. Reabre /drops mostrar.", ephemeral: true }) } catch {}
+                try { await submitted.followUp({ content: "No se pudo actualizar. Reabre /drops mostrar." }) } catch {}
             }
         }
 
@@ -1040,7 +1046,7 @@ module.exports = {
             try { raw = submitted.fields.getTextInputValue("value") } catch { raw = "" }
             const ids = parseAllowedInput(raw)
             if (!ids.length) {
-                return submitted.reply({ content: "Pega al menos una mención <@usuario> o un ID válido.", ephemeral: true }).catch(() => {})
+                return submitted.reply({ content: "Pega al menos una mención <@usuario> o un ID válido." }).catch(() => {})
             }
             try {
                 await submitted.deferUpdate()
@@ -1053,7 +1059,7 @@ module.exports = {
                 selected = code
                 await refresh(submitted)
             } catch {
-                try { await submitted.followUp({ content: "No se pudo actualizar. Reabre /drops mostrar.", ephemeral: true }) } catch {}
+                try { await submitted.followUp({ content: "No se pudo actualizar. Reabre /drops mostrar." }) } catch {}
             }
         }
 
@@ -1064,7 +1070,7 @@ module.exports = {
             if(guildId===Drops.MAIN_GUILD_ID){
                 const rank=await Staff.permissions(interaction)
                 manage=rank.manage
-                if(!rank.read || interaction.customId!==MENU_ID && !manage)return interaction.reply({content:'Permiso insuficiente en TS.',ephemeral:true})
+                if(!rank.read || interaction.customId!==MENU_ID && !manage)return interaction.reply({content:'Permiso insuficiente en TS.'})
             }
             // Los botones con modal se abren sin defer (showModal ya reconoce).
             if (interaction.isButton()) {
@@ -1099,7 +1105,7 @@ module.exports = {
                             const row=currentRows.find(r=>r.code===code)
                             if(!row)return
                             const ask=new ButtonBuilder().setCustomId('delete:'+interaction.id).setLabel('Confirmar eliminación').setStyle(ButtonStyle.Danger)
-                            const msg=await interaction.followUp({content:'¿Eliminar '+row.drop.name+'?',components:[new ActionRowBuilder().addComponents(ask)],ephemeral:true,fetchReply:true})
+                            const msg=await interaction.followUp({content:'¿Eliminar '+row.drop.name+'?',components:[new ActionRowBuilder().addComponents(ask)],fetchReply:true})
                             const pressed=await msg.awaitMessageComponent({filter:i=>i.user.id===authorId && i.customId==='delete:'+interaction.id,time:60000}).catch(()=>null)
                             if(!pressed || !await Staff.guard(pressed))return
                             const result=await Drops.manageDrop(client,guildId,authorId,'DELETE',code,{requestId:pressed.id,confirm:true,revision:row.drop.revision||0})
@@ -1114,7 +1120,7 @@ module.exports = {
                     }
                 }
             } catch {
-                try { await interaction.followUp({ content: "No se pudo actualizar. Reabre el comando.", ephemeral: true }) } catch {}
+                try { await interaction.followUp({ content: "No se pudo actualizar. Reabre el comando." }) } catch {}
             } finally {
                 busy = false
             }
@@ -1140,7 +1146,7 @@ module.exports = {
         container.addSeparatorComponents(sepBuilder())
         const role = int.options.getRole("rol")
         if (role) {
-            if (role.id === int.guild.id) return tools.warn("Elige un rol válido (no @everyone).")
+            if (role.id === int.guild.id) return warnPublic(int, tools, "Elige un rol válido (no @everyone).")
             if (int.options.get("quitar")?.value) {
                 await client.db.update(int.guild.id, { $pull: { "settings.dropRoles": { id: role.id } } }).exec()
                 container.addTextDisplayComponents(textBuilder(`🗑️ <@&${role.id}> ya no puede usar \`/drops\`.`))

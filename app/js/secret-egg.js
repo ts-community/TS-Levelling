@@ -2,7 +2,7 @@
 function mountSecretEgg() {
  if (location.pathname === '/' || /^\/(?:drops?|easteregg)(?:\/|$)/i.test(location.pathname) || document.querySelector('.badgeWrap') || document.getElementById('siteSecretEgg')) return
  const stylesheet = document.createElement('link')
- stylesheet.rel = 'stylesheet'; stylesheet.href = '/css/secret-egg.css?v=7'
+ stylesheet.rel = 'stylesheet'; stylesheet.href = '/css/secret-egg.css?v=8'
  document.head.append(stylesheet)
  const link = document.createElement('a')
  link.id = 'siteSecretEgg'

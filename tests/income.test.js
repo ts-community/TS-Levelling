@@ -134,8 +134,10 @@ test("income guardar stores coins and income roles from the API and guild", asyn
 
 test("income cargar restores income and removes economy event roles", async () => {
     const { int, warnings } = fakeInteraction("cargar")
-    const member1 = fakeMember("1", [EVENT_A])
-    const member2 = fakeMember("2", [EVENT_B])
+    const christmasRoles = ["1578121089488261171", "1578123691718475887"]
+    const unrelatedRole = "unrelated-role"
+    const member1 = fakeMember("1", [EVENT_A, christmasRoles[0], unrelatedRole])
+    const member2 = fakeMember("2", [EVENT_B, christmasRoles[1], unrelatedRole])
     const member3 = fakeMember("3")
     int.guild.members.cache.set("1", member1)
     int.guild.members.cache.set("2", member2)
@@ -161,8 +163,10 @@ test("income cargar restores income and removes economy event roles", async () =
         const edits = []
         await options.onClick(true, { edit: async payload => edits.push(payload) })
 
-        assert.deepEqual(member1.removed, [EVENT_A])
-        assert.deepEqual(member2.removed, [EVENT_B])
+        assert.deepEqual(member1.removed, [EVENT_A, christmasRoles[0]])
+        assert.deepEqual(member2.removed, [EVENT_B, christmasRoles[1]])
+        assert.equal(member1.roles.cache.has(unrelatedRole), true)
+        assert.equal(member2.roles.cache.has(unrelatedRole), true)
         assert.deepEqual(member1.added, [ROLE_A])
         assert.deepEqual(member3.added, [])
         assert.deepEqual(balances.map(x => x.userId).sort(), ["1", "3"])
@@ -256,6 +260,27 @@ function backupClient(initial = {}) {
             } }),
         },
     }
+}
+
+for (const amount of [null, 123]) {
+    test(`income reiniciar resets API accounts and removes income roles (amount=${amount})`, async () => withBoatMocks(async balances => {
+        const { int, warnings } = fakeInteraction("reiniciar", { amount })
+        const member = fakeMember("1", [ROLE_A, ROLE_B, EVENT_A, "unrelated-role"])
+        int.guild.members.cache.set("1", member)
+        const client = backupClient({ incomeBackup: { savedAt: 1, users: { "1": { coins: 321, roles: [ROLE_C] } } } })
+        const before = JSON.stringify(client.doc)
+        const confirmation = await command.run(client, int, fakeTools(warnings))
+        assert.deepEqual(balances, [], "reset waits for confirmation")
+        assert.deepEqual(member.removed, [])
+        const edits = []
+        await confirmation.onClick(true, { edit: async data => edits.push(data) })
+        assert.deepEqual(balances, [{ guildId: "guild-1", userId: "9", amount: amount ?? 5000 }])
+        assert.deepEqual(member.removed, [ROLE_A, ROLE_B])
+        assert.equal(member.roles.cache.has(EVENT_A), true)
+        assert.equal(member.roles.cache.has("unrelated-role"), true)
+        assert.equal(JSON.stringify(client.doc), before, "reset preserves the backup")
+        assert.match(edits.at(-1).content, /Reinicio completado/)
+    }))
 }
 
 for (const action of ["guardar", "cargar", "reiniciar"]) {
