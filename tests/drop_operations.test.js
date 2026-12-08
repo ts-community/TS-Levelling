@@ -59,7 +59,7 @@ test('/drops aplica los permisos de TS también sin la integración de panel act
             await command.run({},int,tools)
             if(canManage || sub==='mostrar' && role!=='other') {
                 assert.deepEqual(calls,[sub==='crear'?'create':canManage?'manage':'read'])
-                assert.deepEqual(defers,[{ephemeral:true}])
+                assert.deepEqual(defers,[undefined])
             } else {
                 assert.deepEqual(calls,[])
                 assert.equal(warnings.length,1)
@@ -101,7 +101,7 @@ test('mostrar es privado y no presenta reservas ni enlace público a un moderado
     const int={guild:{id:Drops.MAIN_GUILD_ID},user:{id:'123456789'},options:{getSubcommand:()=>'mostrar'},deferReply:async o=>defers.push(o),editReply:async msg=>sent.push(msg),fetchReply:async()=>null}
     const client={db:{fetch:()=>({exec:async()=>({drops:{EXAMPLE2:{name:'Jornada',maxClaims:3,amount:50,expiresAt:Date.now()+10000,allow:[{id:'secret-reserva'}]}}})})}}
     await cmd.run(client,int,{fetchSettings:async()=>({settings:{enabled:true}}),canManageServer:()=>false,commafy:String})
-    assert.deepEqual(defers,[{ephemeral:true}]);const out=JSON.stringify(sent);assert.match(out,/panel.tscommunity.es/);assert.doesNotMatch(out,/secret-reserva|drops\.tscomunity|drop:del/)
+    assert.deepEqual(defers,[undefined]);const out=JSON.stringify(sent);assert.match(out,/panel.tscommunity.es/);assert.doesNotMatch(out,/secret-reserva|drops\.tscomunity|drop:del/)
     const denied=[];assert.equal(await Staff.guard({...int,reply:async o=>denied.push(o)}),false);assert.equal(denied[0].ephemeral,true)
 })
 

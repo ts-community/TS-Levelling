@@ -1666,6 +1666,9 @@ function storeAuthToken(res, tokens, next) {
     let expiration = Date.now() + (1000 * tokens.expires_in) // when the token expires (one week)
     authDB.delete({ expires: { $lt: Date.now() } }).then(() => {}) // clear expired tokens
     authDB.create({ _id: randomID, access_token: tokens.access_token, refresh_token: tokens.refresh_token, expires: expiration }).then((data) => {
+        // Evita que una cookie host-only antigua de niveles.tscommunity.es
+        // prevalezca sobre la cookie compartida al volver desde drops.
+        res.clearCookie("polaris")
         res.cookie("polaris", randomID, {
             expires: new Date(expiration),
             domain: sharedCookieDomain(),

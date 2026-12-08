@@ -187,7 +187,7 @@ function getStaffVoteWindow(now = new Date()) {
     return {
         period: `${year}-${String(month).padStart(2, "0")}`,
         openAt: getMadridDateAt(year, month, openDay, 0, 0),
-        closeAt: getMadridDateAt(year, month, daysInMonth, 23, 59),
+        closeAt: new Date(getMadridDateAt(year, month, daysInMonth, 23, 59).getTime() + 59_999),
     }
 }
 
@@ -234,7 +234,9 @@ async function maybeStartStaffVote(guild, server, knownMembers) {
     const window = getStaffVoteWindow()
     const now = Date.now()
     if (now < window.openAt.getTime() || now >= window.closeAt.getTime()) return null
-    if (server.info?.monthlyStaffVote?.period === window.period) return null
+    const existing = server.info?.monthlyStaffVote
+    if (existing?.period === window.period &&
+        (existing.source === "web" && existing.messageId || existing.winnerId)) return null
 
     const lockKey = `${guild.id}:${window.period}`
     if (staffVoteStartLocks.has(lockKey)) return null
@@ -332,7 +334,15 @@ async function processMonthlyMessages(guild, knownServer, knownMembers) {
 
         if (guild.id === MonthlyTop.MAIN_GUILD_ID) {
             const staffVote = await MonthlyTop.resolveStaffVote(client, guild, server, previousPeriod)
-            if (staffVote?.error) console.warn(`Could not resolve monthly staff vote for ${guild.id}: ${staffVote.error}`)
+            if (staffVote?.error) {
+                console.warn(`Could not resolve monthly staff vote for ${guild.id}: ${staffVote.error}`)
+                return { dailyReset, monthlyReset, error: staffVote.error }
+            }
+            if (!staffVote) {
+                const error = `No monthly staff vote found for ${previousPeriod} in ${guild.id}`
+                console.warn(error)
+                return { dailyReset, monthlyReset, error }
+            }
             if (staffVote?.winnerId) {
                 const winnerData = server.users?.[staffVote.winnerId] || {}
                 monthlyTop.staff = [MonthlyTop.buildStaffWinnerEntry(
@@ -350,7 +360,6 @@ async function processMonthlyMessages(guild, knownServer, knownMembers) {
                 }
             } else {
                 monthlyTop.staff = []
-                if (!staffVote) console.warn(`No monthly staff vote found for ${previousPeriod} in ${guild.id}`)
             }
         } else {
             monthlyTop.staff = []

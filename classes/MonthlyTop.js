@@ -6,13 +6,14 @@ const {
     TextDisplayBuilder,
 } = require("discord.js")
 const Drops = require("./Drops.js")
-const { STAFF_ROLE_IDS } = require("../config/staff.js")
+const { STAFF_ROLE_IDS, STAFF_CANDIDATE_ROLE_IDS } = require("../config/staff.js")
+const StaffMonthlyVoteApi = require("./StaffMonthlyVoteApi.js")
 
 const MAIN_GUILD_ID = Drops.MAIN_GUILD_ID
 const TOP_SIZE = 5
 const PODIUM_SIZE = 3
 
-const REWARD_COINS = [500000, 300000, 200000, 100000, 100000]
+const REWARD_COINS = [100000, 75000, 50000, 30000, 20000]
 
 const LEGACY_STAFF_TOP_ROLES = [
     "1566503897747427489",
@@ -20,12 +21,10 @@ const LEGACY_STAFF_TOP_ROLES = [
 ]
 const STAFF_VOTE_CHANNEL_ID = "1160813323655331850"
 const STAFF_VOTE_DAYS_BEFORE_END = 3
+const STAFF_VOTE_URL = "https://panel.tscommunity.es/votacion"
 
-const PUBLIC_OPENING = "Estos son los miembros que más han participado y el staff que habéis elegido por votación."
-const PUBLIC_CLOSING = "Enhorabuena a los ganadores y gracias a todos por participar. ¡A por el próximo mes!"
-
-const XP_EMOJI_FALLBACK = "<:XP:1467192533812645939>"
-const MESSAGES_EMOJI_FALLBACK = "<:messages:1467163578699354235>"
+const XP_EMOJI_FALLBACK = "<:XP:1566510335123259442>"
+const MESSAGES_EMOJI_FALLBACK = "<:messages:1566509692190982315>"
 
 const CHANNELS = {
     public: "1566501706785624114",
@@ -45,6 +44,12 @@ const TOP_ROLES = {
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"]
+const TS_EMOJI = "<:TS:1573805431212740629>"
+const COINS_EMOJI = "<:moneda:1578139310752923778>"
+const TOP_COMMAND = "</top:1442957320408666191>"
+const ANNOUNCEMENT_OPENING = "Continuamos con esta dinámica en **TS Community Brawl**, reconociendo a los miembros más activos y al Staff más destacado de cada mes."
+const DEFAULT_STAFF_APPRECIATION = "Queremos agradecerle especialmente su labor instruyendo al Staff, gestionando y buscando nuevas alianzas, así como su gran actividad y compromiso con el servidor."
+const DEFAULT_ANNOUNCEMENT_NOTE = "Disculpad los tres días de retraso. Estamos trabajando en varios proyectos internos, entre ellos el **Evento Navideño de Economía**, que esperamos abrir en los próximos días en ⁠💲┇economía."
 
 function commafy(value) {
     return (Number(value) || 0).toLocaleString("en-US", { maximumFractionDigits: 10 }).replace(/,/g, ".")
@@ -83,43 +88,52 @@ async function resolveEmojis(guild) {
     }
 }
 
-function formatEntry(user, index, emojis, roleId) {
+function formatMemberEntry(user, index, emojis, reward, announcement = false) {
     if (!user?.id) return ""
     const position = index + 1
     const level = Number(user.level) || 0
     const medal = MEDALS[index] || "🎖️"
-    const lines = [`${medal} #${position} - <@${user.id}> - Nivel ${level}`]
+    const heading = announcement
+        ? `- ${medal} **#${position} - <@${user.id}>**`
+        : `${medal} **#${position} - Nivel ${level} - <@${user.id}>**`
+    const lines = [heading]
 
     const messages = Number(user.messages) || 0
     const messageWord = messages === 1 ? "mensaje" : "mensajes"
-    lines.push(`-# ${emojis.xp} **${commafy(user.xp)} XP** - ${emojis.messages} **${commafy(messages)} ${messageWord}**`)
+    lines.push(`> ${emojis.messages} **${commafy(messages)} ${messageWord}** - ${emojis.xp} **${commafy(user.xp)} XP**`)
 
-    if (roleId) lines.push(`-# **Rol:** <@&${roleId}>`)
+    if (reward) {
+        const role = reward.roleId ? ` + <@&${reward.roleId}>` : ""
+        lines.push(`-# ${COINS_EMOJI} **${commafy(reward.coins)} monedas**${role}`)
+    }
 
     return lines.join("\n")
 }
 
-function formatTail(entries, emojis) {
-    const tail = (entries || []).slice(PODIUM_SIZE, TOP_SIZE)
-    if (!tail.length) return ""
-    return tail
-        .map((user, index) => {
-            const messages = Number(user.messages) || 0
-            const messageWord = messages === 1 ? "mensaje" : "mensajes"
-            return `🎖️ #${PODIUM_SIZE + index + 1} - <@${user.id}> - ${emojis.messages} **${commafy(messages)} ${messageWord}**`
-        })
-        .join("\n")
+function formatMembersSection(entries, emojis, rewards, announcement = false) {
+    const heading = announcement ? "## 🏆 `MIEMBROS DEL MES`" : "## 🏆 Miembros del Mes"
+    const list = (entries || []).slice(0, TOP_SIZE)
+    if (!list.length) return `${heading}\n-# Sin actividad registrada`
+
+    return [
+        heading,
+        ...list.map((user, index) => {
+            const reward = (rewards?.members || []).find(item => Number(item.position) === index + 1)
+            return formatMemberEntry(user, index, emojis, reward, announcement)
+        }),
+    ].filter(Boolean).join("\n")
 }
 
-function formatCategory(title, entries, emojis, roleIds = []) {
-    const list = (entries || []).slice(0, TOP_SIZE)
-    if (!list.length) return `### ${title}\n-# Sin actividad registrada`
+function formatStaffWinner(entries, appreciation = DEFAULT_STAFF_APPRECIATION) {
+    const winner = (entries || []).find(user => user?.id)
+    if (!winner) return "-# Sin elección registrada"
 
-    const podium = list.slice(0, PODIUM_SIZE)
-        .map((user, index) => formatEntry(user, index, emojis, roleIds[index]))
-        .join("\n")
-    const tail = formatTail(list, emojis)
-    return [`### ${title}`, podium, tail ? `\n${tail}` : ""].filter(Boolean).join("\n")
+    return `Tras la votación interna, el reconocimiento como Staff del Mes es para <@${winner.id}>, que recibe <@&${TOP_ROLES.staff[0]}>, por su dedicación, actividad y compromiso con el servidor.\n${appreciation}`
+}
+
+function formatStaffSection(entries, announcement = false, appreciation) {
+    const heading = announcement ? "## 🛡️ `STAFF DEL MES`" : "## 🛡️ Staff del Mes"
+    return `${heading}\n${formatStaffWinner(entries, appreciation)}`
 }
 
 function buildRewardSection(rewards) {
@@ -143,12 +157,15 @@ function buildRewardView(snapshot, existing = null) {
             const position = index + 1
             const old = (existing?.[kind] || []).find(item =>
                 Number(item?.position) === position && String(item?.userId) === String(user.id))
+            const delivered = old?.delivered === true
             view[kind].push({
                 position,
                 userId: String(user.id),
-                coins: Number.isFinite(Number(old?.coins)) ? Number(old.coins) : (REWARD_COINS[index] || 0),
+                coins: delivered && Number.isFinite(Number(old?.coins))
+                    ? Number(old.coins)
+                    : (REWARD_COINS[index] || 0),
                 roleId: TOP_ROLES[kind]?.[index] || "",
-                delivered: old?.delivered === true,
+                delivered,
             })
         })
     }
@@ -157,6 +174,10 @@ function buildRewardView(snapshot, existing = null) {
 
 function hasStaffRole(member) {
     return Boolean(member?.roles?.cache?.some(role => STAFF_ROLE_IDS.includes(role.id)))
+}
+
+function hasStaffCandidateRole(member) {
+    return Boolean(member?.roles?.cache?.some(role => STAFF_CANDIDATE_ROLE_IDS.includes(role.id)))
 }
 
 function truncatePollText(text, max = 55) {
@@ -206,11 +227,17 @@ function buildStaffCandidates(server, members, period) {
     const candidates = []
 
     for (const member of source) {
-        if (!member?.id || member.user?.bot || !hasStaffRole(member)) continue
+        if (!member?.id || member.user?.bot || !hasStaffCandidateRole(member)) continue
         const stats = monthlyUserStats(server, period, member.id)
+        const role = member.roles?.cache?.find?.(item => STAFF_CANDIDATE_ROLE_IDS.includes(item.id))
         candidates.push({
             id: String(member.id),
             label: truncatePollText(member.displayName || member.user?.username || member.id),
+            name: member.displayName || member.user?.globalName || member.user?.username || String(member.id),
+            avatarUrl: typeof member.displayAvatarURL === "function"
+                ? member.displayAvatarURL({ extension: "png", size: 128 })
+                : "",
+            role: role?.name || "",
             joinedTimestamp: Number(member.joinedTimestamp) || 0,
             ...stats,
         })
@@ -235,6 +262,20 @@ function buildStaffCandidates(server, members, period) {
     })
 }
 
+function buildStaffVoters(members) {
+    const source = members?.values ? [...members.values()] : []
+    return source
+        .filter(member => member?.id && !member.user?.bot && hasStaffRole(member))
+        .map(member => ({
+            id: String(member.id),
+            name: member.displayName || member.user?.globalName || member.user?.username || String(member.id),
+            avatarUrl: typeof member.displayAvatarURL === "function"
+                ? member.displayAvatarURL({ extension: "png", size: 128 })
+                : "",
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, "es"))
+}
+
 function formatVoteClose(closeAt) {
     return new Intl.DateTimeFormat("es-ES", {
         timeZone: "Europe/Madrid",
@@ -245,57 +286,46 @@ function formatVoteClose(closeAt) {
     }).format(closeAt)
 }
 
-function buildStaffVoteContent(period, closeAt, candidateCount, totalCandidates, groupLabel = "") {
+function buildStaffVoteContent(period, closeAt) {
     const monthName = capitalize(getSpanishMonthName(period))
-    const lines = [
+    return [
         "@everyone",
         "",
-        `# 🛠️  STAFF DEL MES - ${monthName.toUpperCase()}${groupLabel}`,
+        `# 🛠️ STAFF DEL MES - ${monthName.toUpperCase()}`,
         "",
-        "Elegid al **Staff del Mes** entre quienes más hayan destacado este mes.",
+        "La votación ya está abierta. Podéis elegir a una persona entre las candidaturas.",
+        `Cierra el **${formatVoteClose(closeAt)}** (hora peninsular).`,
         "",
-        "**Cómo funciona**",
-        "- Podéis seleccionar varios candidatos.",
-        `- Podéis votar hasta el **${formatVoteClose(closeAt)}** (hora peninsular).`,
-        "- Ganará quien tenga más votos. En caso de empate, decidirán el **XP mensual**, los mensajes y la antigüedad.",
-        `- El ganador aparecerá en los destacados y recibirá el rol <@&${TOP_ROLES.staff[0]}>.`,
-    ]
-
-    lines.push("", `Votad en la encuesta${totalCandidates > candidateCount ? " de este grupo" : ""}:`)
-    return lines.join("\n")
+        `[Votar en la web](${STAFF_VOTE_URL})`,
+    ].join("\n")
 }
 
-async function startStaffVote(client, guild, server, members, period, closeAt) {
-    const existing = server?.info?.monthlyStaffVote
-    if (existing?.period === period && existing?.messageId) return { skipped: true, vote: existing }
+async function closeLegacyStaffPolls(channel, vote) {
+    const messageIds = [...new Set([
+        ...(Array.isArray(vote.pollMessageIds) ? vote.pollMessageIds : []),
+        ...(Array.isArray(vote.messageIds) ? vote.messageIds : []),
+    ])]
+    for (const messageId of messageIds) {
+        let message
+        try {
+            message = await channel.messages.fetch(messageId)
+        } catch (error) {
+            if (error.code === 10008) continue
+            throw error
+        }
+        if (message.poll && !message.poll.resultsFinalized) await message.poll.end()
+    }
+}
 
-    const allCandidates = buildStaffCandidates(server, members, period)
-    const candidates = allCandidates
+async function startStaffVote(client, guild, server, members, period, closeAt, api = StaffMonthlyVoteApi) {
+    const existing = server?.info?.monthlyStaffVote
+    if (existing?.period === period && existing?.source === "web" && existing?.messageId) {
+        return { skipped: true, vote: existing }
+    }
+
+    const candidates = buildStaffCandidates(server, members, period)
     if (!candidates.length) {
         return { error: "no hay candidatos de staff", candidates }
-    }
-    if (candidates.length === 1) {
-        const vote = {
-            period,
-            candidates,
-            openedAt: Date.now(),
-            closesAt: closeAt.getTime(),
-            winnerId: candidates[0].id,
-            winnerLabel: candidates[0].label,
-            winnerVotes: 0,
-            tieBreak: false,
-            results: [],
-            auto: true,
-            closedAt: Date.now(),
-        }
-        try {
-            await client.db.update(guild.id, {
-                $set: { "info.monthlyStaffVote": vote }
-            }).exec()
-        } catch (error) {
-            return { error: error.message, vote }
-        }
-        return { vote, auto: true }
     }
 
     const channel = await resolveChannel(client, STAFF_VOTE_CHANNEL_ID)
@@ -304,45 +334,26 @@ async function startStaffVote(client, guild, server, members, period, closeAt) {
     }
 
     try {
-        const groups = []
-        for (let index = 0; index < candidates.length; index += 10) {
-            groups.push(candidates.slice(index, index + 10))
-        }
-        const monthName = capitalize(getSpanishMonthName(period))
+        const voters = buildStaffVoters(members)
+        if (!voters.length) return { error: "no hay votantes de staff", candidates }
+        await api.openMonthlyVote({
+            period,
+            closesAt: closeAt.toISOString(),
+            candidates: candidates.map(({ id, label, name, avatarUrl, role }) =>
+                ({ id, label, name, avatarUrl, role })),
+            voters,
+        })
+        if (existing?.period === period) await closeLegacyStaffPolls(channel, existing)
+
         const infoMessage = await channel.send({
-            components: [
-                new ContainerBuilder()
-                    .setAccentColor(0x8a8f98)
-                    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-                        buildStaffVoteContent(period, closeAt, candidates.length, candidates.length)
-                    )),
-            ],
-            flags: MessageFlags.IsComponentsV2,
+            content: buildStaffVoteContent(period, closeAt),
             allowedMentions: { parse: ["everyone"], roles: [] },
         })
-        const pollMessages = []
-        for (let index = 0; index < groups.length; index++) {
-            const group = groups[index]
-            const groupLabel = groups.length > 1 ? ` (grupo ${index + 1}/${groups.length})` : ""
-            const pollMessage = await channel.send({
-                content: groups.length > 1
-                    ? `🛠️ **Votación del Staff del Mes — grupo ${index + 1}/${groups.length}**\nPodéis marcar a varias personas de este grupo. Los votos de todos los grupos se sumarán.`
-                    : "🛠️ **Votación del Staff del Mes**\nPodéis marcar a varias personas.",
-                poll: {
-                    question: { text: truncatePollText(`¿Quién debe ser el Staff del Mes de ${monthName}?${groupLabel}`, 300) },
-                    answers: group.map(candidate => ({ text: candidate.label })),
-                    duration: Math.max(1, Math.ceil((closeAt.getTime() + 60 * 1000 - Date.now()) / (60 * 60 * 1000))),
-                    allowMultiselect: true,
-                },
-                allowedMentions: { parse: [] },
-            })
-            pollMessages.push(pollMessage)
-        }
         const vote = {
+            source: "web",
             period,
             channelId: channel.id,
             messageId: infoMessage.id,
-            pollMessageIds: pollMessages.map(message => message.id),
             candidates,
             openedAt: Date.now(),
             closesAt: closeAt.getTime(),
@@ -357,35 +368,25 @@ async function startStaffVote(client, guild, server, members, period, closeAt) {
                 $set: { "info.monthlyStaffVote": vote }
             }).exec()
         } catch (error) {
-            return { error: error.message, vote, message: infoMessage, pollMessages }
+            return { error: error.message, vote, message: infoMessage }
         }
-        return { vote, message: infoMessage, pollMessages }
+        return { vote, message: infoMessage }
     } catch (error) {
         return { error: error.message }
     }
 }
 
-async function resolveStaffVote(client, guild, server, period) {
-    const vote = server?.info?.monthlyStaffVote
-    if (!vote || String(vote.period) !== String(period)) return null
-    if (vote.winnerId) return vote
-    if (!vote.messageId) return { ...vote, error: "la votación no tiene mensaje" }
-
-    const channel = await resolveChannel(client, vote.channelId || STAFF_VOTE_CHANNEL_ID)
-    if (!channel || channel.guild?.id !== guild.id || !channel.isTextBased()) {
-        return { ...vote, error: "no se encontró el canal de la votación" }
-    }
-
+async function resolveLegacyStaffVote(client, guild, server, period, vote, channel) {
     const messageIds = Array.isArray(vote.pollMessageIds) && vote.pollMessageIds.length
         ? vote.pollMessageIds
         : Array.isArray(vote.messageIds) && vote.messageIds.length
             ? vote.messageIds
-        : [vote.messageId]
+            : [vote.messageId]
     const results = []
     let resultsFinalized = true
     for (let groupIndex = 0; groupIndex < messageIds.length; groupIndex++) {
         let message = await channel.messages.fetch(messageIds[groupIndex]).catch(() => null)
-        if (!message?.poll) return { ...vote, error: "no se encontró una encuesta" }
+        if (!message?.poll) return { ...vote, error: "no se encontró una encuesta anterior" }
         if (!message.poll.resultsFinalized) {
             const ended = await message.poll.end().catch(() => null)
             if (ended) message = ended
@@ -400,8 +401,70 @@ async function resolveStaffVote(client, guild, server, period) {
             votes: Number(answer.voteCount) || 0,
         })).filter(item => item.id))
     }
+    if (!results.length) return { ...vote, error: "la encuesta anterior no tiene resultados" }
 
-    if (!results.length) return { ...vote, error: "la encuesta no tiene resultados" }
+    const candidateById = new Map((vote.candidates || []).map(candidate => [String(candidate.id), candidate]))
+    const ranked = results.slice().sort((a, b) => {
+        const candidateA = candidateById.get(String(a.id)) || {}
+        const candidateB = candidateById.get(String(b.id)) || {}
+        const statsA = monthlyUserStats(server, period, a.id)
+        const statsB = monthlyUserStats(server, period, b.id)
+        return b.votes - a.votes
+            || statsB.monthlyXP - statsA.monthlyXP
+            || statsB.monthlyMessages - statsA.monthlyMessages
+            || statsB.totalXP - statsA.totalXP
+            || (Number(candidateA.joinedTimestamp) || 0) - (Number(candidateB.joinedTimestamp) || 0)
+            || String(a.id).localeCompare(String(b.id))
+    })
+    const winner = ranked[0]
+    const tied = results.filter(item => item.votes === winner.votes).length > 1
+    const finalVote = {
+        ...vote,
+        results,
+        winnerId: winner.id,
+        winnerLabel: winner.label,
+        winnerVotes: winner.votes,
+        tieBreak: tied,
+        resultsFinalized,
+        closedAt: Date.now(),
+    }
+    await channel.send({
+        content: `🏆 La votación ha terminado. El Staff del Mes es <@${winner.id}>.`,
+        reply: { messageReference: vote.messageId, failIfNotExists: false },
+        allowedMentions: { users: [String(winner.id)] },
+    })
+    await client.db.update(guild.id, {
+        $set: { "info.monthlyStaffVote": finalVote }
+    }).exec()
+    return finalVote
+}
+
+async function resolveStaffVote(client, guild, server, period, api = StaffMonthlyVoteApi) {
+    const vote = server?.info?.monthlyStaffVote
+    if (!vote || String(vote.period) !== String(period)) return null
+    if (vote.closedAt && vote.resultsFinalized) return vote
+    if (!vote.messageId) return { ...vote, error: "la votación no tiene mensaje de apertura" }
+
+    const channel = await resolveChannel(client, vote.channelId || STAFF_VOTE_CHANNEL_ID)
+    if (!channel || channel.guild?.id !== guild.id || !channel.isTextBased()) {
+        return { ...vote, error: "no se encontró el canal de la votación" }
+    }
+    if (vote.source !== "web") {
+        try {
+            return await resolveLegacyStaffVote(client, guild, server, period, vote, channel)
+        } catch (error) {
+            return { ...vote, error: error.message }
+        }
+    }
+
+    let response
+    try {
+        response = await api.closeMonthlyVote({ period })
+    } catch (error) {
+        return { ...vote, error: error.message }
+    }
+    const results = Array.isArray(response?.results) ? response.results : []
+    if (!results.length) return { ...vote, error: "la votación web no devolvió resultados" }
 
     const candidateById = new Map((vote.candidates || []).map(candidate => [String(candidate.id), candidate]))
     const ranked = results.slice().sort((a, b) => {
@@ -417,17 +480,30 @@ async function resolveStaffVote(client, guild, server, period) {
             || String(a.id).localeCompare(String(b.id))
     })
 
-    const winner = ranked[0]
-    const tied = results.filter(item => item.votes === winner.votes).length > 1
+    const winner = Number(ranked[0]?.votes) > 0 ? ranked[0] : null
+    const tied = winner ? results.filter(item => Number(item.votes) === Number(winner.votes)).length > 1 : false
     const finalVote = {
         ...vote,
         results,
-        winnerId: winner.id,
-        winnerLabel: winner.label,
-        winnerVotes: winner.votes,
+        winnerId: winner?.id || null,
+        winnerLabel: winner?.label || null,
+        winnerVotes: winner?.votes ?? null,
         tieBreak: tied,
-        resultsFinalized,
+        resultsFinalized: true,
         closedAt: Date.now(),
+    }
+
+    try {
+        const winnerNotice = winner
+            ? `🏆 La votación ha terminado. El Staff del Mes es <@${winner.id}>.`
+            : "La votación ha terminado sin votos; no se ha elegido Staff del Mes."
+        await channel.send({
+            content: winnerNotice,
+            reply: { messageReference: vote.messageId, failIfNotExists: false },
+            allowedMentions: { users: winner ? [String(winner.id)] : [] },
+        })
+    } catch (error) {
+        return { ...finalVote, error: `No se pudo responder al anuncio de apertura: ${error.message}` }
     }
 
     await client.db.update(guild.id, {
@@ -449,51 +525,33 @@ function buildStaffWinnerEntry(server, period, winnerId, level) {
 }
 
 function buildTopText(period, snapshot, emojis, options = {}) {
-    const monthName = capitalize(getSpanishMonthName(period)).toUpperCase()
-    const opening = options.opening || PUBLIC_OPENING
-    const closing = options.closing || PUBLIC_CLOSING
     const rewards = options.rewards || buildRewardView(snapshot)
     return [
-        `# 🏆  DESTACADOS DE ${monthName}`,
-        "",
-        opening,
-        "",
-        formatCategory("👥  MIEMBROS DEL MES", snapshot?.members, emojis, TOP_ROLES.members),
-        "",
-        formatCategory("🛠️  STAFF DEL MES", snapshot?.staff, emojis, TOP_ROLES.staff),
-        "",
-        buildRewardSection(rewards),
-        "",
-        closing,
-    ].join("\n")
+        `# ${TS_EMOJI} MIEMBROS Y STAFF DEL MES - ${capitalize(getSpanishMonthName(period)).toUpperCase()}`,
+        formatMembersSection(snapshot?.members, emojis, rewards),
+        formatStaffSection(snapshot?.staff, false, options.staffAppreciation),
+        `-# Consulta la clasificación del mes en curso mediante ${TOP_COMMAND}.`,
+    ].join("\n\n")
 }
 
 function buildAnnouncementTemplate(period, snapshot, emojis, options = {}) {
-    const monthName = capitalize(getSpanishMonthName(period)).toUpperCase()
-    const opening = options.opening || "[MENSAJE DE APERTURA - personalízalo antes de publicar]"
-    const closing = options.closing || "[MENSAJE DE CIERRE - personalízalo antes de publicar]"
     const rewards = options.rewards || buildRewardView(snapshot)
     return [
-        `# 🏆  DESTACADOS DE ${monthName}`,
+        `# ${TS_EMOJI} MIEMBROS Y STAFF DEL MES - ${capitalize(getSpanishMonthName(period)).toUpperCase()}`,
         "",
-        opening,
+        ANNOUNCEMENT_OPENING,
         "",
-        formatCategory("👥  MIEMBROS DEL MES", snapshot?.members, emojis, TOP_ROLES.members),
+        formatMembersSection(snapshot?.members, emojis, rewards, true),
         "",
-        formatCategory("🛠️  STAFF DEL MES", snapshot?.staff, emojis, TOP_ROLES.staff),
+        formatStaffSection(snapshot?.staff, true, options.staffAppreciation),
         "",
-        buildRewardSection(rewards),
-        "",
-        closing,
+        options.announcementNote || DEFAULT_ANNOUNCEMENT_NOTE,
         "",
         "@everyone",
     ].join("\n")
 }
 
 function buildTopContainer(period, snapshot, emojis, options = {}) {
-    const monthName = capitalize(getSpanishMonthName(period)).toUpperCase()
-    const opening = options.opening || PUBLIC_OPENING
-    const closing = options.closing || PUBLIC_CLOSING
     const rewards = options.rewards || buildRewardView(snapshot)
     const separator = () => new SeparatorBuilder()
         .setDivider(true)
@@ -501,25 +559,31 @@ function buildTopContainer(period, snapshot, emojis, options = {}) {
     const text = content => new TextDisplayBuilder().setContent(content)
 
     const container = new ContainerBuilder()
-        .setAccentColor(0x8ecae6)
-        .addTextDisplayComponents(text(`# 🏆  DESTACADOS DE ${monthName}`))
+        .setAccentColor(0xe5ad73)
+        .addTextDisplayComponents(text(`# ${TS_EMOJI} MIEMBROS Y STAFF DEL MES - ${capitalize(getSpanishMonthName(period)).toUpperCase()}`))
         .addSeparatorComponents(separator())
-        .addTextDisplayComponents(text(opening))
-        .addSeparatorComponents(separator())
-        .addTextDisplayComponents(text(formatCategory("👥  MIEMBROS DEL MES", snapshot?.members, emojis, TOP_ROLES.members)))
-        .addSeparatorComponents(separator())
-        .addTextDisplayComponents(text(formatCategory("🛠️  STAFF DEL MES", snapshot?.staff, emojis, TOP_ROLES.staff)))
 
-    const rewardSection = buildRewardSection(rewards)
-    if (rewardSection) {
-        container
-            .addSeparatorComponents(separator())
-            .addTextDisplayComponents(text(rewardSection))
+    container.addTextDisplayComponents(text("## 🏆 Miembros del Mes"))
+    container.addSeparatorComponents(separator())
+
+    const members = (snapshot?.members || []).slice(0, TOP_SIZE)
+    if (!members.length) {
+        container.addTextDisplayComponents(text("-# Sin actividad registrada"))
+    } else {
+        members.forEach((user, index) => {
+            const reward = (rewards?.members || []).find(item => Number(item.position) === index + 1)
+            container.addTextDisplayComponents(text(formatMemberEntry(user, index, emojis, reward)))
+            container.addSeparatorComponents(separator())
+        })
     }
 
-    return container
+    container
+        .addTextDisplayComponents(text("## 🛡️ Staff del Mes"))
         .addSeparatorComponents(separator())
-        .addTextDisplayComponents(text(closing))
+        .addTextDisplayComponents(text(formatStaffWinner(snapshot?.staff, options.staffAppreciation)))
+        .addSeparatorComponents(separator())
+        .addTextDisplayComponents(text(`-# Consulta la clasificación del mes en curso mediante ${TOP_COMMAND}.`))
+    return container
 }
 
 async function resolveChannel(client, target) {
@@ -536,8 +600,7 @@ async function sendPublicTop(client, guild, channelTarget, snapshot, period, opt
     const rewards = options.rewards ? buildRewardView(snapshot, options.rewards) : null
     const container = buildTopContainer(period, snapshot, emojis, {
         rewards,
-        opening: options.opening,
-        closing: options.closing,
+        staffAppreciation: options.staffAppreciation,
     })
 
     try {
@@ -561,8 +624,8 @@ async function sendAdminTemplate(client, guild, channelTarget, snapshot, period,
     const rewards = options.rewards ? buildRewardView(snapshot, options.rewards) : null
     const content = buildAnnouncementTemplate(period, snapshot, emojis, {
         rewards,
-        opening: options.opening,
-        closing: options.closing,
+        staffAppreciation: options.staffAppreciation,
+        announcementNote: options.announcementNote,
     })
 
     try {
@@ -730,6 +793,7 @@ module.exports = {
     CHANNELS,
     TOP_ROLES,
     STAFF_ROLE_IDS,
+    STAFF_CANDIDATE_ROLE_IDS,
     LEGACY_STAFF_TOP_ROLES,
     STAFF_VOTE_CHANNEL_ID,
     STAFF_VOTE_DAYS_BEFORE_END,
@@ -741,6 +805,7 @@ module.exports = {
     buildRewardSection,
     buildRoleAssignments,
     buildStaffCandidates,
+    buildStaffVoters,
     buildMonthlySnapshot,
     buildStaffVoteContent,
     buildStaffWinnerEntry,

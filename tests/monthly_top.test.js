@@ -29,101 +29,103 @@ const snapshot = {
 
 test("el top público muestra primero miembros y luego staff", () => {
     const text = MonthlyTop.buildTopText("2026-11", snapshot, emojis)
-    assert.match(text, /DESTACADOS DE NOVIEMBRE DE 2026/)
-    assert.ok(text.indexOf("### 👥  MIEMBROS DEL MES") < text.indexOf("### 🛠️  STAFF DEL MES"))
+    assert.match(text, /<:TS:1573805431212740629> MIEMBROS Y STAFF DEL MES - NOVIEMBRE DE 2026/)
+    assert.ok(text.indexOf("## 🏆 Miembros del Mes") < text.indexOf("## 🛡️ Staff del Mes"))
 })
 
 test("el top 3 lleva emoji delante, XP, mensajes y su rol", () => {
     const text = MonthlyTop.buildTopText("2026-11", snapshot, emojis)
-    assert.match(text, /🥇 #1 - <@m1> - Nivel 10\n-# <:XP:1> \*\*1\.000 XP\*\* - <:messages:2> \*\*10 mensajes\*\*\n-# \*\*Rol:\*\* <@&1566503932937638069>/)
-    assert.match(text, /🥉 #3 - <@m3> - Nivel 8\n-# <:XP:1> \*\*800 XP\*\* - <:messages:2> \*\*8 mensajes\*\*\n-# \*\*Rol:\*\* <@&1566503994006700062>/)
+    assert.match(text, /🥇 \*\*#1 - Nivel 10 - <@m1>\*\*\n> <:messages:2> \*\*10 mensajes\*\* - <:XP:1> \*\*1\.000 XP\*\*\n-# <:moneda:1578139310752923778> \*\*100\.000 monedas\*\* \+ <@&1566503932937638069>/)
+    assert.match(text, /🥉 \*\*#3 - Nivel 8 - <@m3>\*\*\n> <:messages:2> \*\*8 mensajes\*\* - <:XP:1> \*\*800 XP\*\*\n-# <:moneda:1578139310752923778> \*\*50\.000 monedas\*\* \+ <@&1566503994006700062>/)
 })
 
-test("el top 4 y 5 sigue el mismo estilo pero solo con mensajes", () => {
+test("el top 4 y 5 muestra nivel, estadisticas y monedas sin rol", () => {
     const text = MonthlyTop.buildTopText("2026-11", snapshot, emojis)
-    assert.match(text, /🎖️ #4 - <@m4> - <:messages:2> \*\*7 mensajes\*\*\n🎖️ #5 - <@m5> - <:messages:2> \*\*6 mensajes\*\*/)
-    assert.doesNotMatch(text, /🎖️ #4[^\n]*(Nivel|XP)/)
+    assert.match(text, /🎖️ \*\*#4 - Nivel 7 - <@m4>\*\*\n> <:messages:2> \*\*7 mensajes\*\* - <:XP:1> \*\*700 XP\*\*\n-# <:moneda:1578139310752923778> \*\*30\.000 monedas\*\*/)
+    assert.match(text, /🎖️ \*\*#5 - Nivel 6 - <@m5>\*\*\n> <:messages:2> \*\*6 mensajes\*\* - <:XP:1> \*\*600 XP\*\*\n-# <:moneda:1578139310752923778> \*\*20\.000 monedas\*\*/)
+    assert.doesNotMatch(text, /#4[^\n]*<@&156650/)
+})
+
+test("el top público usa el contenedor dorado y separa los puestos", () => {
+    const container = MonthlyTop.buildTopContainer("2026-11", snapshot, emojis).toJSON()
+    const firstMember = container.components.findIndex(component =>
+        component.type === 10 && component.content.startsWith("🥇 **#1"))
+    assert.equal(container.accent_color, 0xe5ad73)
+    assert.ok(firstMember > 0)
+    assert.equal(container.components[firstMember + 1].type, 14)
+    assert.ok(container.components.some(component =>
+        component.type === 10 && component.content.includes("## 🛡️ Staff del Mes")))
 })
 
 test("las recompensas de miembros se ven en el cierre y el staff no cobra", () => {
     const rewards = MonthlyTop.buildRewardView(snapshot)
     for (const reward of rewards.members) reward.delivered = true
-    assert.deepEqual(MonthlyTop.REWARD_COINS, [500000, 300000, 200000, 100000, 100000])
-    assert.equal(rewards.members[0].coins, 500000)
-    assert.equal(rewards.members[2].coins, 200000)
-    assert.equal(rewards.members[3].coins, 100000)
-    assert.equal(rewards.members[4].coins, 100000)
+    assert.deepEqual(MonthlyTop.REWARD_COINS, [100000, 75000, 50000, 30000, 20000])
+    assert.deepEqual(rewards.members.map(reward => reward.coins), [100000, 75000, 50000, 30000, 20000])
     assert.equal(rewards.staff.length, 0)
 
     const publicText = MonthlyTop.buildTopText("2026-11", snapshot, emojis, { rewards })
-    assert.match(publicText, /### 🎁  RECOMPENSAS DEL MES/)
-    assert.match(publicText, /🥇 <@m1> \*\*500\.000 monedas\*\*/)
-    assert.match(publicText, /🥉 <@m3> \*\*200\.000 monedas\*\*/)
-    assert.match(publicText, /🎖️ <@m4> \*\*100\.000 monedas\*\*/)
-    assert.match(publicText, /🎖️ <@m5> \*\*100\.000 monedas\*\*/)
-    assert.doesNotMatch(publicText, /-# 🛠️.*monedas/)
+    assert.match(publicText, /-# <:moneda:1578139310752923778> \*\*100\.000 monedas\*\* \+ <@&1566503932937638069>/)
+    assert.match(publicText, /-# <:moneda:1578139310752923778> \*\*50\.000 monedas\*\* \+ <@&1566503994006700062>/)
+    assert.match(publicText, /-# <:moneda:1578139310752923778> \*\*20\.000 monedas\*\*/)
 
     const adminText = MonthlyTop.buildAnnouncementTemplate("2026-11", snapshot, emojis, { rewards })
-    assert.match(adminText, /🥇 <@m1> \*\*500\.000 monedas\*\*/)
-    assert.doesNotMatch(adminText, /🥇 <@s1> \*\*\+500\.000 monedas\*\*/)
+    assert.match(adminText, /-# <:moneda:1578139310752923778> \*\*100\.000 monedas\*\* \+ <@&1566503932937638069>/)
+    assert.doesNotMatch(adminText, /🥇 <@s1> \*\*\+100\.000 monedas\*\*/)
     assert.doesNotMatch(adminText, /ENLACES DE DROPS|Reclamar recompensa/)
 })
 
 test("el mensaje muestra la recompensa prevista aunque aún no se haya entregado", () => {
     const rewards = MonthlyTop.buildRewardView(snapshot)
     const text = MonthlyTop.buildTopText("2026-11", snapshot, emojis, { rewards })
-    assert.match(text, /🥇 <@m1> \*\*500\.000 monedas\*\*/)
-    assert.match(text, /🎖️ <@m5> \*\*100\.000 monedas\*\*/)
+    assert.match(text, /-# <:moneda:1578139310752923778> \*\*100\.000 monedas\*\* \+ <@&1566503932937638069>/)
+    assert.match(text, /-# <:moneda:1578139310752923778> \*\*20\.000 monedas\*\*/)
 })
 
-test("la vista de recompensas reutiliza las monedas guardadas", () => {
+test("la vista conserva premios entregados y actualiza importes pendientes", () => {
     const rewards = MonthlyTop.buildRewardView(snapshot, {
-        members: [{ position: 1, userId: "m1", coins: 123, delivered: true }],
+        members: [
+            { position: 1, userId: "m1", coins: 123, delivered: true },
+            { position: 2, userId: "m2", coins: 456, delivered: false },
+        ],
     })
     assert.equal(rewards.members[0].coins, 123)
     assert.equal(rewards.members[0].delivered, true)
+    assert.equal(rewards.members[1].coins, 75000)
+    assert.equal(rewards.members[1].delivered, false)
 })
 
-test("/topmensual difiere antes de mantener y consultar el snapshot", async () => {
-    const command = require("../commands/slash/topmensual.js")
-    const originalSendPublicTop = MonthlyTop.sendPublicTop
-    const order = []
-    const replies = []
-    MonthlyTop.sendPublicTop = async () => {
-        order.push("send")
-        return true
-    }
-
-    const int = {
-        guild: { id: MonthlyTop.MAIN_GUILD_ID },
-        member: {},
-        options: {
-            getChannel: () => ({}),
-            getString: name => name === "tipo" ? "publico" : null,
-            getBoolean: () => false,
-        },
-        deferReply: async () => { order.push("defer") },
-        editReply: async data => { replies.push(data) },
-    }
-    const tools = {
-        canManageServer: () => true,
-        fetchAll: async () => {
-            order.push("fetch")
-            return { info: { monthlyTop: snapshot } }
-        },
-    }
+test("el envío mensual normal publica top y anuncio con los valores por defecto", async () => {
+    const sent = []
     const client = {
-        monthlyMaintenance: async () => { order.push("maintenance") },
+        channels: {
+            fetch: async id => ({
+                id,
+                guild: { id: MonthlyTop.MAIN_GUILD_ID },
+                isTextBased: () => true,
+                send: async payload => { sent.push({ id, payload }) },
+            }),
+        },
+    }
+    const guild = {
+        id: MonthlyTop.MAIN_GUILD_ID,
+        emojis: { cache: { find: () => null } },
     }
 
-    try {
-        await command.run(client, int, tools)
-        assert.deepEqual(order, ["defer", "maintenance", "fetch", "send"])
-        assert.equal(replies.length, 1)
-        assert.equal(replies[0].content, "✅ Top público enviado.")
-    } finally {
-        MonthlyTop.sendPublicTop = originalSendPublicTop
+    const result = await MonthlyTop.sendMonthlyTop(client, guild, snapshot, snapshot.period)
+    assert.deepEqual(result, { public: true, admin: true })
+    assert.equal(sent.length, 2)
+
+    const publicText = JSON.stringify(sent.find(item => item.id === MonthlyTop.CHANNELS.public).payload.components)
+    const announcement = sent.find(item => item.id === MonthlyTop.CHANNELS.admin).payload.content
+    for (const amount of ["100.000", "75.000", "50.000", "30.000", "20.000"]) {
+        assert.ok(publicText.includes(`${amount} monedas`))
+        assert.ok(announcement.includes(`${amount} monedas`))
     }
+    assert.ok(publicText.includes("Queremos agradecerle especialmente"))
+    assert.ok(announcement.includes("Queremos agradecerle especialmente"))
+    assert.ok(announcement.includes("Disculpad los tres días de retraso"))
+    assert.ok(!publicText.includes("Disculpad los tres días de retraso"))
 })
 
 test("entrega las monedas directamente a los ganadores", async () => {
@@ -151,9 +153,10 @@ test("entrega las monedas directamente a los ganadores", async () => {
         assert.deepEqual(calls[0], {
             guildId: "g1",
             userId: "m1",
-            amount: 500000,
+            amount: 100000,
             reason: "Top Noviembre de 2026 - Miembro #1",
         })
+        assert.deepEqual(calls.map(call => call.amount), [100000, 75000, 50000, 30000, 20000])
         assert.equal(summary.rewards.members[0].delivered, true)
         assert.equal(summary.rewards.staff.length, 0)
         assert.equal(updates.at(-1).$set["info.monthlyTop.rewards"].members[4].delivered, true)
@@ -220,24 +223,32 @@ test("sin economía las monedas quedan pendientes", async () => {
     }
 })
 
-test("la plantilla de anuncio tiene título, apertura, secciones, cierre y @everyone", () => {
+test("la plantilla usa el título, introducción y textos por defecto del anuncio", () => {
     const text = MonthlyTop.buildAnnouncementTemplate("2026-11", snapshot, emojis)
-    assert.match(text, /^# 🏆  DESTACADOS DE NOVIEMBRE DE 2026/)
-    assert.match(text, /\[MENSAJE DE APERTURA - personalízalo antes de publicar\]/)
-    assert.match(text, /\[MENSAJE DE CIERRE - personalízalo antes de publicar\]/)
-    assert.match(text, /### 👥  MIEMBROS DEL MES/)
-    assert.match(text, /### 🛠️  STAFF DEL MES/)
+    assert.match(text, /^# <:TS:1573805431212740629> MIEMBROS Y STAFF DEL MES - NOVIEMBRE DE 2026/)
+    assert.match(text, /Continuamos con esta dinámica en \*\*TS Community Brawl\*\*/)
+    assert.match(text, /## 🏆 `MIEMBROS DEL MES`/)
+    assert.match(text, /## 🛡️ `STAFF DEL MES`/)
+    assert.match(text, /> <:messages:2> \*\*10 mensajes\*\* - <:XP:1> \*\*1\.000 XP\*\*/)
+    assert.match(text, /Queremos agradecerle especialmente su labor instruyendo al Staff/)
+    assert.match(text, /Disculpad los tres días de retraso/)
+    assert.match(text, /\*\*Evento Navideño de Economía\*\*/)
     assert.ok(text.endsWith("@everyone"))
 })
 
-test("los textos de apertura y cierre se pueden personalizar", () => {
-    const text = MonthlyTop.buildAnnouncementTemplate("2026-11", snapshot, emojis, {
-        opening: "Apertura personalizada",
-        closing: "Cierre personalizado",
+test("el agradecimiento al Staff y la nota del anuncio se pueden personalizar", () => {
+    const staffAppreciation = "Gracias por liderar al equipo."
+    const announcementNote = "La próxima actividad empieza pronto."
+    const publicText = MonthlyTop.buildTopText("2026-11", snapshot, emojis, { staffAppreciation })
+    const announcementText = MonthlyTop.buildAnnouncementTemplate("2026-11", snapshot, emojis, {
+        staffAppreciation,
+        announcementNote,
     })
-    assert.match(text, /Apertura personalizada/)
-    assert.match(text, /Cierre personalizado/)
-    assert.doesNotMatch(text, /MENSAJE DE APERTURA|MENSAJE DE CIERRE/)
+    assert.match(publicText, /Gracias por liderar al equipo\./)
+    assert.doesNotMatch(publicText, /Disculpad los tres días de retraso/)
+    assert.match(announcementText, /Gracias por liderar al equipo\./)
+    assert.match(announcementText, /La próxima actividad empieza pronto\./)
+    assert.doesNotMatch(announcementText, /Queremos agradecerle especialmente|Disculpad los tres días de retraso/)
 })
 
 test("los roles se asignan a los 3 miembros y al único staff del mes", () => {
@@ -252,7 +263,7 @@ test("los roles se asignan a los 3 miembros y al único staff del mes", () => {
 
 test("una categoría vacía se marca como sin actividad", () => {
     const text = MonthlyTop.buildTopText("2026-11", { members: [], staff: snapshot.staff }, emojis)
-    assert.match(text, /### 👥  MIEMBROS DEL MES\n-# Sin actividad registrada/)
+    assert.match(text, /## 🏆 Miembros del Mes\n-# Sin actividad registrada/)
 })
 
 function makeStaffMember(id, displayName, roleIds = [MonthlyTop.STAFF_ROLE_IDS[0]]) {
@@ -265,13 +276,14 @@ function makeStaffMember(id, displayName, roleIds = [MonthlyTop.STAFF_ROLE_IDS[0
     }
 }
 
-test("los siete roles del staff quedan fuera del top de miembros y dentro de las candidaturas", () => {
+test("los siete roles cuentan como Staff pero Fundador, Co-Fundador y Pruebas no son candidatos", () => {
     const roleIds = [
         "1106553480803516437", "1107345436492185753", "1106553536839422022",
         "1202685031219200040", "1107329826982989906", "1577092700136808468",
         "1107331844866846770",
     ]
     assert.deepEqual(MonthlyTop.STAFF_ROLE_IDS, roleIds)
+    assert.deepEqual(MonthlyTop.STAFF_CANDIDATE_ROLE_IDS, roleIds.slice(2, 6))
     const period = "2026-11"
     const members = new Map()
     const users = {}
@@ -290,7 +302,10 @@ test("los siete roles del staff quedan fuera del top de miembros y dentro de las
     assert.deepEqual(result.members.map(user => user.id), Array.from({ length: 6 }, (_, index) => `member${index}`))
     assert.equal(result.staff.length, 7)
     assert.deepEqual(result.totals, { staff: 7, members: 6 })
-    assert.equal(MonthlyTop.buildStaffCandidates(server, members, period).length, 7)
+    assert.deepEqual(
+        MonthlyTop.buildStaffCandidates(server, members, period).map(user => user.id),
+        ["staff5", "staff4", "staff3", "staff2"],
+    )
     assert.deepEqual(result.members[0], { id: "member0", level: 10, xp: 1000, messages: 10 })
 })
 
@@ -317,8 +332,8 @@ test("el cierre mensual excluye desconocidos, bots y periodos viejos y desempata
 
 test("la votación solo nomina staff y ordena por actividad del mes", () => {
     const members = new Map([
-        ["s1", makeStaffMember("s1", "Staff Uno")],
-        ["s2", makeStaffMember("s2", "Staff Dos")],
+        ["s1", makeStaffMember("s1", "Staff Uno", [MonthlyTop.STAFF_CANDIDATE_ROLE_IDS[0]])],
+        ["s2", makeStaffMember("s2", "Staff Dos", [MonthlyTop.STAFF_CANDIDATE_ROLE_IDS[0]])],
         ["m1", makeStaffMember("m1", "Miembro", [])],
     ])
     const server = {
@@ -334,21 +349,20 @@ test("la votación solo nomina staff y ordena por actividad del mes", () => {
     assert.equal(candidates[0].monthlyXP, 20)
 })
 
-test("la votación explica cierre, desempate y que el staff no cobra", () => {
+test("el anuncio de apertura incluye el plazo y el enlace a la web", () => {
     const text = MonthlyTop.buildStaffVoteContent(
         "2026-11",
         new Date("2026-11-30T22:59:00Z"),
-        2,
-        2,
     )
     assert.match(text, /^@everyone/)
     assert.match(text, /STAFF DEL MES - NOVIEMBRE DE 2026/)
-    assert.match(text, /XP mensual/)
-    assert.match(text, /seleccionar varios candidatos/)
+    assert.match(text, /Votar en la web/)
+    assert.match(text, /panel\.tscommunity\.es\/votacion/)
 })
 
-test("el ganador de la votación se decide sin empates", async () => {
+test("el ganador web se decide por votos y el desempate conserva los criterios mensuales", async () => {
     const vote = {
+        source: "web",
         period: "2026-11",
         channelId: "vote-channel",
         messageId: "poll-message",
@@ -366,19 +380,70 @@ test("el ganador de la votación se decide sin empates", async () => {
         },
     }
     const message = {
-        poll: {
-            resultsFinalized: true,
-            answers: new Map([
-                [1, { id: 1, text: "Staff Uno", voteCount: 5 }],
-                [2, { id: 2, text: "Staff Dos", voteCount: 5 }],
-            ]),
-        },
+        id: "poll-message",
     }
+    const sent = []
     const channel = {
         id: "vote-channel",
         guild: { id: "g1" },
         isTextBased: () => true,
-        messages: { fetch: async () => message },
+        send: async payload => { sent.push(payload); return message },
+    }
+    const client = {
+        channels: { fetch: async () => channel },
+        db: { update: () => ({ exec: async () => {} }) },
+    }
+
+    const result = await MonthlyTop.resolveStaffVote(client, { id: "g1" }, server, "2026-11", {
+        closeMonthlyVote: async () => ({
+            results: [
+                { id: "s1", label: "Staff Uno", votes: 5 },
+                { id: "s2", label: "Staff Dos", votes: 5 },
+            ],
+        }),
+    })
+    assert.equal(result.winnerId, "s2")
+    assert.equal(result.tieBreak, true)
+    assert.equal(result.winnerVotes, 5)
+    assert.match(sent[0].content, /Staff del Mes es <@s2>/)
+    assert.equal(sent[0].reply.messageReference, "poll-message")
+})
+
+test("las encuestas de Discord ya abiertas antes del cambio pueden cerrarse sin perder el ganador", async () => {
+    const vote = {
+        period: "2026-11",
+        channelId: "vote-channel",
+        messageId: "opening-message",
+        pollMessageIds: ["legacy-poll"],
+        candidates: [
+            { id: "s1", label: "Staff Uno" },
+            { id: "s2", label: "Staff Dos" },
+        ],
+    }
+    const server = {
+        info: { monthlyStaffVote: vote },
+        users: {
+            s1: { monthlyPeriod: "2026-11", monthlyXP: 10, xp: 100 },
+            s2: { monthlyPeriod: "2026-11", monthlyXP: 20, xp: 200 },
+        },
+    }
+    const sent = []
+    const channel = {
+        id: "vote-channel",
+        guild: { id: "g1" },
+        isTextBased: () => true,
+        messages: {
+            fetch: async () => ({
+                poll: {
+                    resultsFinalized: true,
+                    answers: new Map([
+                        [1, { id: 1, text: "Staff Uno", voteCount: 1 }],
+                        [2, { id: 2, text: "Staff Dos", voteCount: 3 }],
+                    ]),
+                },
+            }),
+        },
+        send: async payload => { sent.push(payload); return { id: "result-message" } },
     }
     const client = {
         channels: { fetch: async () => channel },
@@ -386,19 +451,22 @@ test("el ganador de la votación se decide sin empates", async () => {
     }
 
     const result = await MonthlyTop.resolveStaffVote(client, { id: "g1" }, server, "2026-11")
+
     assert.equal(result.winnerId, "s2")
-    assert.equal(result.tieBreak, true)
-    assert.equal(result.winnerVotes, 5)
+    assert.equal(result.resultsFinalized, true)
+    assert.equal(sent[0].reply.messageReference, "opening-message")
 })
 
-test("la encuesta se publica con ping, respuestas y guarda el mensaje", async () => {
+test("la apertura anuncia el enlace y registra candidatos y votantes en la API", async () => {
     const members = new Map([
-        ["s1", makeStaffMember("s1", "Staff Uno")],
-        ["s2", makeStaffMember("s2", "Staff Dos")],
+        ["s1", makeStaffMember("s1", "Staff Uno", [MonthlyTop.STAFF_CANDIDATE_ROLE_IDS[0]])],
+        ["s2", makeStaffMember("s2", "Staff Dos", [MonthlyTop.STAFF_ROLE_IDS[0]])],
+        ["s3", makeStaffMember("s3", "Staff Tres", [MonthlyTop.STAFF_ROLE_IDS[6]])],
     ])
     const server = { info: {}, users: {} }
     const updates = []
     const sent = []
+    let openPayload
     const channel = {
         id: MonthlyTop.STAFF_VOTE_CHANNEL_ID,
         guild: { id: "g1" },
@@ -412,6 +480,9 @@ test("la encuesta se publica con ping, respuestas y guarda el mensaje", async ()
         channels: { fetch: async () => channel },
         db: { update: (id, data) => ({ exec: async () => { updates.push({ id, data }) } }) },
     }
+    const api = {
+        openMonthlyVote: async payload => { openPayload = payload; return { status: "open" } },
+    }
 
     const result = await MonthlyTop.startStaffVote(
         client,
@@ -420,17 +491,15 @@ test("la encuesta se publica con ping, respuestas y guarda el mensaje", async ()
         members,
         "2026-11",
         new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+        api,
     )
 
     assert.equal(result.vote.messageId, "message-1")
-    assert.deepEqual(result.vote.pollMessageIds, ["message-2"])
-    assert.equal(sent.length, 2)
-    assert.equal(sent[0].flags, 32768)
-    assert.ok(sent[0].components?.length)
+    assert.equal(sent.length, 1)
+    assert.match(sent[0].content, /panel\.tscommunity\.es\/votacion/)
     assert.ok(sent[0].allowedMentions.parse.includes("everyone"))
-    assert.match(JSON.stringify(sent[0].components), /STAFF DEL MES/)
-    assert.ok(sent[1].poll)
-    assert.equal(sent[1].poll.allowMultiselect, true)
-    assert.equal(sent[1].poll.answers.length, 2)
+    assert.deepEqual(openPayload.candidates.map(candidate => candidate.id), ["s1"])
+    assert.deepEqual(openPayload.voters.map(voter => voter.id), ["s2", "s3", "s1"])
+    assert.equal(openPayload.period, "2026-11")
     assert.equal(updates[0].data.$set["info.monthlyStaffVote"].period, "2026-11")
 })
