@@ -478,7 +478,7 @@ async function fetchBoatStore(guildId, fetchImpl = fetch) {
         id: String(it?.id || ""),
         name: String(it?.name || "Sin nombre"),
         price: it?.price ?? null,
-        emoji: String(it?.emoji_unicode || ""),
+        emoji: StoreRewards.storeEmoji(it),
     })).filter(it => it.id)
     storeCache.set(String(guildId), { at: Date.now(), items })
     return items

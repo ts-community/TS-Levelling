@@ -260,7 +260,7 @@ app.get("/easteregg", async function(req, res) {
     // repite. Tras reclamar, dos CTA: rango (primario) y records (secundario).
     const rewardDetail = (note) => `<div class="detail"><span>Recompensa</span><strong><img src="/assets/icons/xp.png" alt="XP">${escapeHtml(xpStr)}</strong><small>${note}</small></div>`
     const serverButtons = id => `<a class="btn-primary" href="/rango">Ver mi rango</a>`
-        + `<a class="secondary" href="/records">Ver mis records</a>`
+        + `<a class="secondary" href="/records">Ver mis récords</a>`
 
     if (!user) {
         // Sin sesión: celebra el hallazgo, pero el CTA es iniciar sesión.
@@ -388,41 +388,10 @@ async function handleDropClaim(req, res) {
         return `+${Number(d.amount).toLocaleString("es-ES")} ${Drops.kindName(d.kind)}`
     }
 
-    // Apartado 1: lista de recompensas personalizada, una fila por premio.
-    // Las monedas se ingresan en el BANCO de UnbelievaBoat (ver addBoatCoins en classes/Drops.js).
-    const XP_NOTE = "se suma a tu XP en el servidor"
-    const COINS_NOTE = "van a tu banco de UnbelievaBoat"
-    const rewardRows = d => {
-        const rows = []
-        const receipts = d.claimReceipts?.[String(user?.id || '')]
-        const itemRow = it => {
-            const receipt = receipts?.find(r => r.itemId === it.id)
-            if (receipt?.kind === 'coins') return [`+${Number(receipt.coins).toLocaleString('es-ES')} monedas por ${escapeDropHtml(receipt.name)}`,
-                escapeDropHtml(`En tu banco: ${receipt.reason}. Se sustituye el objeto por su precio × unidades.`)]
-            if (receipt?.kind === 'actions') return [escapeDropHtml(receipt.name), escapeDropHtml(receipt.details.join(' · ') || 'Acciones de la tienda completadas')]
-            return [`${Number(it.qty).toLocaleString('es-ES')}x ${escapeDropHtml(it.name || 'objeto')}`,
-                receipt?.kind === 'inventory' || it.delivery === 'inventory' ? 'a tu inventario de UnbelievaBoat'
-                    : it.delivery === 'actions' ? `Acciones de tienda; si no cumples los requisitos: ${Number(it.price * it.qty).toLocaleString('es-ES')} monedas`
-                        : 'Inventario o acciones según su configuración en la tienda']
-        }
-        if (d.kind === "bundle") {
-            const p = d.prizes || {}
-            if (Number(p.xp) > 0) rows.push([`+${Number(p.xp).toLocaleString("es-ES")} XP`, XP_NOTE])
-            if (Number(p.coins) > 0) rows.push([`+${Number(p.coins).toLocaleString("es-ES")} monedas`, COINS_NOTE])
-            for (const r of (Array.isArray(p.roles) ? p.roles : [])) rows.push([`Rol ${escapeDropHtml(r.name || "del evento")}`, "tuyo para siempre"])
-            for (const it of (Array.isArray(p.items) ? p.items : [])) rows.push(itemRow(it))
-        } else if (d.kind === "coins") {
-            rows.push([`+${Number(d.amount).toLocaleString("es-ES")} monedas`, COINS_NOTE])
-        } else if (d.kind === "role") {
-            rows.push([`Rol ${escapeDropHtml(d.roleName || "del evento")}`, "tuyo para siempre"])
-        } else if (d.kind === "item") {
-            rows.push(itemRow({ id: d.itemId, name: d.itemName, qty: d.amount }))
-        } else {
-            rows.push([`+${Number(d.amount).toLocaleString("es-ES")} XP`, XP_NOTE])
-        }
-        return rows.map(([value, note]) => `<div class="rewardRow"><b>${value}</b><small>${note}</small></div>`).join("")
-    }
-    const rewardsDetail = d => `<div class="detail"><span>Recompensas</span>${rewardRows(d)}</div>`
+    const { renderDropRewards } = require('./app/drop-rewards')
+    // El panel del staff muestra el premio anunciado, incluso si quien lo
+    // consulta ya reclamó el drop y recibió una compensación personal.
+    const rewardsDetail = d => renderDropRewards(d, staffView ? null : user?.id)
 
     // Apartado 2: cuántos han reclamado, con barra de progreso.
     const claimsDetail = (d, left) => {
@@ -457,7 +426,7 @@ async function handleDropClaim(req, res) {
 
     // CTA fija: rango primero (donde se ve el resultado) y records después.
     const serverButtons = `<a class="btn-primary" href="/rango">Ver mi rango</a>`
-        + `<a class="secondary" href="/records">Ver mis records</a>`
+        + `<a class="secondary" href="/records">Ver mis récords</a>`
     const homeButton = `<a class="secondary" href="/">Volver al inicio</a>`
 
     if (!validPath || !drop) {
@@ -727,7 +696,7 @@ async function handleDropClaim(req, res) {
 
     return res.send(renderCelebrationPage({
         title: drop.name,
-        message: "¡Has <strong>reclamado</strong> el drop! Tus recompensas ya están entregadas.",
+        message: "¡Has <strong>reclamado</strong> el drop!",
         badge: "gift",
         kicker: "Reclamado",
         status: "success",

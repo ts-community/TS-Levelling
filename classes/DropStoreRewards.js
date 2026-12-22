@@ -4,6 +4,13 @@ const onBuy = value => (Number(value.trigger_flags ?? 1) & 1) !== 0
 const ids = value => Array.isArray(value.ids) ? value.ids.map(String) : []
 const quantity = (value, id) => Number(value.quantities?.[id] ?? 1)
 
+// Se conserva la referencia de Discord en el borrador y en el recibo.
+// La vista web solo acepta URLs del CDN construidas a partir de un ID.
+function storeEmoji(item) {
+    if (/^\d{17,20}$/.test(String(item.emoji_id || ''))) return `<:item:${item.emoji_id}>`
+    return String(item.emoji_unicode || '').slice(0, 100)
+}
+
 function configurationError(item) {
     if (item.is_inventory) return null
     if (item.outcome_pools?.some(onBuy)) return 'Los premios aleatorios de este objeto necesitan una entrega específica.'
@@ -27,11 +34,11 @@ function configurationError(item) {
     return null
 }
 
-async function requirementFailure(item, context) {
+async function unmetRequirement(item, context) {
     for (const requirement of (item.requirements || []).filter(onBuy)) {
         const type = Number(requirement.type)
         if (type === 2) {
-            if (await context.balance() < Number(requirement.balance)) return `tu saldo total no alcanza las ${Number(requirement.balance).toLocaleString('es-ES')} monedas requeridas`
+            if (await context.balance() < Number(requirement.balance)) return { code: 'balance', reason: `tu saldo total no alcanza las ${Number(requirement.balance).toLocaleString('es-ES')} monedas requeridas` }
             continue
         }
         const matches = []
@@ -43,10 +50,26 @@ async function requirementFailure(item, context) {
         if (!passed) {
             const condition = match === 1 ? 'tener todos los' : match === 2 ? 'tener al menos uno de los' : 'no tener ninguno de los'
             const targets = ids(requirement).map(id => type === 1 ? context.roleNames?.[id] || id : `${quantity(requirement, id)} × ${id}`).join(', ')
-            return `no cumples el requisito de ${condition} ${type === 1 ? 'roles' : 'objetos y cantidades'} configurados en la tienda (${targets})`
+            const reason = `no cumples el requisito de ${condition} ${type === 1 ? 'roles' : 'objetos y cantidades'} configurados en la tienda (${targets})`
+            if (type !== 1) return { code: 'item', reason }
+            if (match !== 3) {
+                const missing = ids(requirement).filter(id => !context.roles.has(id))
+                return { code: 'missing-role', reason, role: missing.length === 1 ? context.roleNames?.[missing[0]] : undefined }
+            }
+            const blocked = ids(requirement).filter(id => context.roles.has(id))
+            const awards = (item.actions || []).filter(a => onBuy(a) && Number(a.type) === 2).flatMap(ids)
+            const duplicate = awards.length === 1 && blocked.includes(awards[0])
+            return {
+                reason, code: duplicate ? 'owned-role' : 'excluded-role',
+                role: context.roleNames?.[duplicate ? awards[0] : blocked[0]],
+            }
         }
     }
     return null
+}
+
+async function requirementFailure(item, context) {
+    return (await unmetRequirement(item, context))?.reason || null
 }
 
 // Los recibos contienen solo datos serializables. Las compensaciones se
@@ -55,6 +78,8 @@ async function prepare({ client, guildId, userId, code, reward, actorId, deps })
     const item = await deps.getItem(guildId, reward.id)
     if (typeof item?.is_inventory !== 'boolean') throw unavailable('No se puede determinar cómo se entrega el objeto.')
     const receipt = { itemId: reward.id, name: item.name || reward.name || 'Objeto', qty: reward.qty, kind: item.is_inventory ? 'inventory' : 'actions', details: [] }
+    const emoji = storeEmoji(item) || reward.emoji
+    if (emoji) receipt.emoji = emoji
     const undo = []
     const revert = async () => {
         const failures = []
@@ -86,7 +111,7 @@ async function prepare({ client, guildId, userId, code, reward, actorId, deps })
             return inventory.get(id)
         },
     }
-    const failure = await requirementFailure(item, context)
+    const failure = await unmetRequirement(item, context)
     if (failure) {
         const coins = Number(item.price) * reward.qty
         if (!Number.isSafeInteger(coins)) throw unavailable('El importe de la alternativa no es válido.')
@@ -95,7 +120,7 @@ async function prepare({ client, guildId, userId, code, reward, actorId, deps })
                 await deps.addCoins(guildId, userId, coins, `Alternativa drop ${code}`)
                 undo.push(() => deps.addCoins(guildId, userId, -coins, `Reembolso drop ${code}`))
             }
-            Object.assign(receipt, { kind: 'coins', coins, reason: failure })
+            Object.assign(receipt, { kind: 'coins', coins, reason: failure.reason, reasonCode: failure.code, relatedRole: failure.role })
             return { receipt, revert }
         }
     }
@@ -120,6 +145,8 @@ async function prepare({ client, guildId, userId, code, reward, actorId, deps })
             remainingItems.set(id, remaining)
         }
     }
+    const grants = actions.filter(a => Number(a.type) === 2).flatMap(ids)
+    if (grants.length === 1 && roles.has(grants[0])) receipt.alreadyOwned = true
     return async () => {
         try {
             for (const action of actions) {
@@ -157,4 +184,4 @@ async function prepare({ client, guildId, userId, code, reward, actorId, deps })
 }
 
 async function deliver(options) { return (await prepare(options))() }
-module.exports = { configurationError, requirementFailure, prepare, deliver }
+module.exports = { storeEmoji, configurationError, requirementFailure, prepare, deliver }

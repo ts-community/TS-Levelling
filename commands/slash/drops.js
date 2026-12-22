@@ -352,6 +352,14 @@ function describeAllow(allow) {
 const presetOption = (label, value, description) =>
     new StringSelectMenuOptionBuilder().setLabel(String(label).slice(0, 100)).setValue(String(value)).setDescription(String(description).slice(0, 100))
 
+// Los selectores de Discord no interpretan menciones de emoji en el texto.
+function itemOption(item, label, description) {
+    const emoji = itemEmoji(item)
+    const custom = /^<a?:(\w+):(\d{17,20})>$/.exec(emoji)
+    if (!custom) return presetOption(`${emoji} ${label}`, item.id, description)
+    return presetOption(label, item.id, description).setEmoji({ name: custom[1], id: custom[2] })
+}
+
 // "🆙 10.000 XP + 📦 3× X" para los textos cortos.
 function prizeSummary(d, tools) {
     const parts = []
@@ -448,15 +456,15 @@ function buildPickContainer(kind, { tools = { commafy: fmtInt }, storeItems = nu
                 new StringSelectMenuBuilder()
                     .setCustomId(MK.RITEM)
                     .setPlaceholder("Quitar un objeto")
-                    .addOptions(draft.items.map(it => presetOption(`${itemEmoji(it)} ${it.qty}× ${it.name}`, it.id, "Quitar del premio"))),
+                    .addOptions(draft.items.map(it => itemOption(it, `${it.qty}× ${it.name}`, "Quitar del premio"))),
             ))
         }
         const menu = new StringSelectMenuBuilder()
             .setCustomId(MK.ITEM)
             .setPlaceholder("Añadir un objeto de la tienda")
         for (const it of (storeItems || []).slice(0, MAX_MENU_OPTIONS)) {
-            menu.addOptions(presetOption(
-                `${itemEmoji(it)} ${it.name}`, it.id,
+            menu.addOptions(itemOption(
+                it, it.name,
                 Drops.boatItemDropError(it) ? "⚠️ No compatible: selecciona para ver el motivo" : it.is_inventory === false
                     ? `Acciones directas · Alternativa: ${tools.commafy(it.price)} monedas/unidad`
                     : `Inventario · ${it.max_quantity ? `Máx. ${it.max_quantity} · ` : ""}${Number(it.price) ? `${tools.commafy(it.price)} monedas` : "Gratis"}`,

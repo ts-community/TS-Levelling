@@ -467,10 +467,6 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                 .detail > strong { font-size: 1.14rem; color: var(--text); }
                 .detail > strong img { height: 1.35em; width: auto; vertical-align: -0.28em; margin-right: 0.2em; }
                 .detail > small { color: var(--muted); font-size: 0.96rem; line-height: 1.5; }
-                .rewardRow { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.4rem 0; }
-                .rewardRow b { font-size: 1.06rem; color: var(--text); }
-                .rewardRow small { color: var(--muted); font-size: 0.9rem; text-align: right; max-width: 62%; line-height: 1.4; }
-                .rewardRow + .rewardRow { border-top: 1px solid rgba(255,255,255,0.08); }
                 .claimBar { height: 10px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 0.4rem; }
                 .claimBar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: 0 0 12px rgba(var(--accent-rgb), .5); transition: width 0.8s ease; }
                 .countdown { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--warning); }
@@ -565,9 +561,6 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     .detail > span { font-size: 0.86rem; }
                     .detail > strong { font-size: 1.25rem; }
                     .detail > small { font-size: 1.02rem; }
-                    .rewardRow { display: grid; gap: 0.15rem; padding: 0.5rem 0; }
-                    .rewardRow b { font-size: 1.15rem; }
-                    .rewardRow small { max-width: none; text-align: left; font-size: 0.98rem; }
                     .claimBar { height: 12px; }
                     .actions { flex-direction: column; align-items: stretch; gap: 0.7rem; margin-top: 1.7rem; }
                     .actions a { width: 100%; min-height: 60px; font-size: 1.14rem; padding: 1rem 1.4rem; }
@@ -637,6 +630,7 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     .details { grid-template-columns: minmax(0, 1fr); }
                 }
             </style>
+            ${detailsHtml.includes('dropRewards') ? '<link rel="stylesheet" href="/css/drop-rewards.css?v=1">' : ''}
         </head>
         <body class="status-${escapeHtml(statusKey)}">
             <div class="bg" aria-hidden="true">

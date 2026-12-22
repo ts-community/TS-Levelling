@@ -47,7 +47,6 @@ h2{font-size:1.05rem;margin:0 0 12px}.summary{display:flex;align-items:center;ga
 .metrics .expiry{background:#14211f;border-color:#284941}
 .expiry strong{font-variant-numeric:tabular-nums;color:var(--accent)}
 .expiry time{font-size:.78rem;color:var(--muted)}
-.rewardRow{display:flex;justify-content:space-between;gap:8px;padding-block:5px}
 .claims{margin-top:20px}.claimHead,nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .claimHead h2{margin:0}table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:14px}
 th,td{text-align:left;padding:10px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}th:first-child{width:65%}
@@ -56,7 +55,7 @@ nav{justify-content:flex-start;margin-top:12px}a{color:var(--accent);text-underl
 a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 @media(max-width:1000px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:740px){.brand,.layout{padding-inline:14px}.layout{grid-template-columns:1fr;gap:18px;padding-top:16px}.dropNav{position:static}.dropNav ul{max-height:190px}.details{grid-template-columns:1fr}.claims{padding:12px}.member img{width:30px;height:30px}}
-</style></head>
+</style><link rel="stylesheet" href="/css/drop-rewards.css?v=1"></head>
 <body>
 <header class="brandbar"><div class="brand"><img src="/assets/server-icon-128.webp" alt="" width="36" height="36"><div><strong>TS Community Brawl</strong><small>Drops</small></div></div></header>
 <div class="layout">
