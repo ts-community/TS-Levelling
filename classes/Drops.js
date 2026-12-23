@@ -751,6 +751,7 @@ async function createDrop(client, guildId, { amount, maxClaims, durationMin, nam
         prizes,
         allowedUsers,
     })
+    if (requestKey === 'navidad2026') drop.christmas2026 = true
     if (client.db.model) {
         const guard={_id:guildId,[`drops.${code}`]:{$exists:false}}
         const values={[`drops.${code}`]:drop}
@@ -821,6 +822,10 @@ async function revertBundlePrizes(client, guildId, userId, code, given, deps) {
     }
 }
 
+function isChristmasDrop(guildId, code, drop) {
+    return guildId === MAIN_GUILD_ID && (drop?.christmas2026 || code === process.env.TS_NAVIDAD_DROP?.trim().toUpperCase())
+}
+
 // Reclama un drop. deps inyectables (tests): addCoins, grantRole,
 // revokeRole, addItem, removeItem. Si el premio externo (monedas/rol/objeto)
 // falla, el reclamo NO se registra y se puede reintentar (reason "api-error").
@@ -846,6 +851,12 @@ async function claimDrop(client, guildId, code, userId, now = Date.now(), deps =
         const doc = await fetchDoc(client, guildId, [`drops.${code}`])
         if (!doc) return { ok: false, reason: "missing" }
         const drop = (doc.drops || {})[code]
+        if (isChristmasDrop(guildId, code, drop) || deps.christmas2026) {
+            const permit = deps.christmas2026
+            const at = now + Math.max(0, Date.now() - queuedAt)
+            if (!permit || at < permit.open || at >= permit.close || drop?.kind !== 'bundle' || drop.maxClaims !== 30
+                || JSON.stringify(drop.prizes) !== JSON.stringify(permit.prizes)) return { ok: false, reason: 'mission' }
+        }
         const check = validateClaim(drop, userId, now + Math.max(0, Date.now() - queuedAt))
         if (!check.ok) return { ok: false, reason: check.reason, drop: drop || null }
 
@@ -1177,6 +1188,7 @@ module.exports = {
     claimsLeft,
     withDropLock,
     createDrop,
+    isChristmasDrop,
     claimDrop,
     deleteDrop,
     listDrops,

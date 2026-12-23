@@ -333,7 +333,7 @@ async runInner(client, message, tools) {
             [`users.${author}.cooldown`]: userData.cooldown,
             [`users.${author}.hidden`]: userData.hidden || false
         }
-    }).exec().catch(() => {});
+    }).exec().then(() => client.emit?.('christmasXpMessage', message)).catch(() => {});
 
     // Actualizar userData.xp en memoria para el level-up check
     userData.xp = oldXP + awardedXP

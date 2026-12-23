@@ -192,6 +192,7 @@ app.use(function(req, res, next) {
 })
 
 registerSearchRoutes(app)
+require('./routes/christmas')(app, client, getDiscordInfo)
 // Ya no hay selector de servidores: /servers lleva directo a la clasificación
 app.get("/servers", (req, res) => res.redirect(301,"/clasificacion"))
 // La web ya es solo de TS Community Brawl: las rutas no llevan el ID del servidor y van en español.
@@ -357,6 +358,7 @@ async function handleDropClaim(req, res) {
         validPath ? timed("drop_read", () => client.db.fetch(guildId, [`drops.${code}`]).exec().catch(() => null)) : null,
     ])
     const drop = (doc?.drops || {})[code] || null
+    if (Drops.isChristmasDrop(guildId, code, drop)) return res.redirect(require('./classes/ChristmasCalendar').base)
     const staffView = req.query.view === 'staff'
     const canonicalDropPath = `/drop/${encodeURIComponent(guildId)}/${encodeURIComponent(code)}`
     const renderCelebrationPage = options => renderCelebration({

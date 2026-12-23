@@ -578,6 +578,7 @@ client.on("clientReady", () => {
     scheduleMadridMonthlyRollover()
     scheduleMadridDailyRollover()
     ensureMonthlyStaffVote()
+    if (config.enableWebServer) require("./classes/ChristmasReminders").start(client)
 
     // run the web server
     if (client.shard.id == 0 && config.enableWebServer) require("./web_app.js")(client)
@@ -715,6 +716,7 @@ client.on("messageCreate", async message => {
 
 // Reacciones: cuenta las enviadas y las recibidas en mensajes propios.
 client.on("messageReactionAdd", async (reaction, user) => {
+    const received = Date.now()
     try {
         if (user?.bot) return
         if (reaction.partial) await reaction.fetch().catch(() => null)
@@ -722,6 +724,7 @@ client.on("messageReactionAdd", async (reaction, user) => {
         if (!reaction.message?.guild) return
         if (!recordTracker.isValidRecordReaction(reaction, msgUser)) return
 
+        client.emit('christmasReaction', reaction.message, msgUser, received)
         const guildId = reaction.message.guild.id
         await client.db.update(guildId, { $inc: { [`users.${user.id}.reactionsSent`]: 1 } }).exec().catch(() => {})
         try {
@@ -877,6 +880,10 @@ client.on("guildMemberAdd", member => {
 client.on("interactionCreate", async int => {
     
     if (!int.guild) return int.reply("¡No puedes usar comandos por MD!")
+
+    if (int.isButton?.() && int.customId.startsWith('reyes26:')) {
+        return require('./classes/ChristmasReminders').interact(client, int)
+    }
 
     // autocompletado de opciones (p. ej. objetos de la tienda en /drops):
     // cada comando expone command.autocomplete(client, int).
