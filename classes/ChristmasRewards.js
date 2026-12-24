@@ -8,6 +8,11 @@ const roles = {
 // Preserve access for any stickers already earned in the previous schedule.
 const stickers = { pino: 'Feliz Navidad', bromista: '¡Inocente!', doce: 'Las doce', estrella: 'Estrella fugaz', corona: 'Corona de Reyes' }
 
+// Compare store names without the emojis around them: Unicode, keycaps, <:name:id> and :name:.
+const itemKey = name => String(name).normalize('NFC').toLowerCase()
+    .replace(/<a?:\w+:\d+>|:\w+:|[\d#*]\uFE0F?\u20E3/g, ' ')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/\s+/g, ' ')
+
 function parse(row, prices) {
     const { monedas: coins = 0, roles: names = [], xp = 0, comodin: joker = false } = row
     let item
@@ -32,9 +37,8 @@ async function prepare(client, user, prize, deps) {
     if (prize.item) {
         // Never pick the first fuzzy match or silently replace a missing item with coins.
         const target = prize.item
-        const norm = s => String(s).normalize('NFC').toLowerCase().replace(/^[^\p{L}\p{N}]+/u, '').trim()
         const entries = target.id ? [await (deps.getItem || Drops.getBoatStoreItem)(guild, target.id)]
-            : (await (deps.store || Drops.fetchBoatStore)(guild)).filter(i => norm(i.name) === norm(target.name))
+            : (await (deps.store || Drops.fetchBoatStore)(guild)).filter(i => itemKey(i.name) === itemKey(target.name))
         const item = entries[0]
         if (entries.length !== 1 || !item?.id || item.is_inventory !== true || Drops.boatItemDropError(item)) {
             throw Error('Revisa el objeto de inventario ' + target.name)
@@ -118,4 +122,4 @@ async function deliver(client, collection, day, user, _id, deps) {
     await collection.updateOne({ _id }, { $set: { status: 'paid' } })
     return 'paid'
 }
-module.exports = { parse, deliver, stickers }
+module.exports = { parse, deliver, stickers, itemKey }

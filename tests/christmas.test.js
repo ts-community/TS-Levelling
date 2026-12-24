@@ -566,3 +566,24 @@ test('/navidad canjes separa las entregas pendientes, limita el acceso y pagina 
     await cmd.run(client, { ...int, options: { getInteger: () => 2 } })
     assert.match(result.content, /Todavía no hay canjes/)
 })
+
+test('el objeto se encuentra con emojis delante o detrás, sin aceptar otros nombres ni duplicados', async () => {
+    const Rewards = require('../classes/ChristmasRewards')
+    const run = async names => {
+        const added = []
+        const collection = { updateOne: async () => ({}), deleteOne: async () => ({}) }
+        const day = { prize: { coins: 0, roles: [], xp: 0, joker: false, item: { name: 'Emoji Navideño' } } }
+        const result = await Rewards.deliver({}, collection, day, user, 'pay:test', {
+            store: async () => names.map((name, i) => ({ id: String(i + 1), name, is_inventory: true })),
+            addItem: async (_guild, _user, id) => added.push(id),
+        })
+        return [result, added]
+    }
+    for (const name of ['Emoji Navideño', '🎄 Emoji Navideño', 'Emoji Navideño 🎄', '🎄 Emoji Navideño ❤️', 'Emoji Navideño👨‍👩‍👧',
+        '<:navidad:123456789012345678> Emoji Navideño', 'Emoji Navideño <a:luz:123456789012345678>', 'Emoji Navideño :gift:', '1️⃣ Emoji  Navideño']) {
+        assert.deepEqual(await run(['Sticker Navideño 🎄', name]), ['paid', ['2']], name)
+    }
+    for (const names of [[], ['Emoji Navideño 2 🎄'], ['Super Emoji Navideño'], ['Emoji Navideño 🎄', '🎁 Emoji Navideño']]) {
+        assert.deepEqual(await run(names), ['offline', []], names.join())
+    }
+})
