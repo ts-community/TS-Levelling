@@ -1,7 +1,7 @@
 /* Portada: tamaños fluidos y distribución independiente de la dashboard. */
 .homePage { min-height: 100svh; overflow-x: clip; background: var(--c-bg); }
 .homePage *, .homePage *::before, .homePage *::after { box-sizing: border-box; }
-.homePage .heroWrap { min-height: 100svh; display: grid; align-items: center; padding: clamp(32px, 7vh, 88px) clamp(20px, 5vw, 80px) !important; background: radial-gradient(ellipse at 15% 25%, rgb(45 212 191 / .07), transparent 55%); }
+.homePage .heroWrap { min-height: 100svh; display: grid; align-items: center; padding: clamp(32px, 7vh, 88px) clamp(20px, 5vw, 80px) !important; background: radial-gradient(ellipse 72% 38% at 8% 8%, rgb(45 212 191 / .12), transparent 72%), radial-gradient(ellipse 62% 34% at 92% 78%, rgb(59 130 246 / .08), transparent 72%), var(--c-bg); }
 .homePage .homeGrid { max-width: 1180px; margin: auto; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 80px); }
 .homePage .homeIntro { min-width: 0; }
 .homePage .homeBrand { gap: 12px; margin: 0 0 28px; min-width: 0; }
@@ -70,12 +70,12 @@
 @keyframes homeRow { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 960px) {
     .homePage .homeGrid { grid-template-columns: minmax(0, 1fr); max-width: 620px; gap: 32px; }
-    .homePage .heroWrap { padding: 40px 24px !important; }
+    .homePage .heroWrap { padding: 40px 24px !important; background: radial-gradient(ellipse 95% 35% at 6% 6%, rgb(45 212 191 / .14), transparent 72%), radial-gradient(ellipse 78% 32% at 94% 74%, rgb(59 130 246 / .09), transparent 74%), var(--c-bg); }
     .homePage .homeIntro .heroTitle { font-size: clamp(38px, 7vw, 56px) !important; }
     .homePage .homeIntro .heroSubtitle { max-width: 520px; }
 }
 @media (max-width: 480px) {
-    .homePage .heroWrap { padding: 28px 16px !important; }
+    .homePage .heroWrap { padding: 28px 16px !important; background: radial-gradient(ellipse 130% 30% at 0% 7%, rgb(45 212 191 / .16), transparent 74%), radial-gradient(ellipse 110% 26% at 100% 76%, rgb(59 130 246 / .1), transparent 76%), var(--c-bg); }
     .homePage .homeBrand { margin: 0 0 24px; }
     .homePage .homeIntro .heroTitle { font-size: clamp(34px, 9vw, 43px) !important; }
     .homePage .homeIntro .heroSubtitle { font-size: 14px !important; margin: 18px 0 24px !important; }
