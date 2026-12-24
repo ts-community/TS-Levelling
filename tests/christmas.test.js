@@ -614,6 +614,7 @@ test('solo la portada pública activa es indexable y los metadatos no incluyen d
     assert.ok(body.includes(`property="og:url" content="${C.base}"`))
     assert.match(body, /property="og:image" content="https:\/\/[^"]+\/portada\.jpg"/)
     assert.match(body, /name="description" content="[^"]+Discord/)
+    assert.match(body, /name="theme-color" content="#FFD550"/)
     assert.match(body, /<h3>Recompensas<\/h3>/)
     assert.match((await request('?dia=1')).headers['x-robots-tag'], /^noindex/)
     options.now = () => cfg.end

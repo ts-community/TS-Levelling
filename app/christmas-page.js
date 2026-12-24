@@ -143,7 +143,7 @@ module.exports = function page(model) {
     const canonical = escapeHtml(base)
     const cover = escapeHtml(new URL('/assets/navidad/portada.jpg', base).href)
     return `<!doctype html><html lang="es"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#091335">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#FFD550">
     <meta name="csrf-token" content="${escapeHtml(model.csrf || '')}">
     <title>${title}</title>
     <meta name="description" content="${summary}">
@@ -163,8 +163,8 @@ module.exports = function page(model) {
     <meta name="twitter:title" content="${title}">
     <meta name="twitter:description" content="${summary}">
     <meta name="twitter:image" content="${cover}">
-    <link rel="icon" href="/assets/server-icon-128.webp"><link rel="stylesheet" href="/css/navidad.css?v=2412g">
-    <script defer src="/assets/navidad/calendario.js?v=2412g"></script></head>
+    <link rel="icon" href="/assets/server-icon-128.webp"><link rel="stylesheet" href="/css/navidad.css?v=2412h">
+    <script defer src="/assets/navidad/calendario.js?v=2412h"></script></head>
     <body data-now="${now}">
     <header><div class="wrap"><a class="brand" href="https://tscommunity.es/"><img width="38" height="38" src="/assets/server-icon-128.webp" alt="">
     <span>TS Community <em>Brawl</em></span></a><div class="tools">

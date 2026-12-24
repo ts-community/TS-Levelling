@@ -6,11 +6,13 @@ let started = Date.now()
 
 let revealTimer
 let frame
+let pickerFrame
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function cleanUp() {
     clearTimeout(revealTimer)
     cancelAnimationFrame(frame)
+    cancelAnimationFrame(pickerFrame)
     document.querySelector('.confetti')?.remove()
 }
 
@@ -38,13 +40,21 @@ function confetti() {
     const bits = Array.from({ length: count }, (_, i) => {
         const rain = i >= count * .53
         const right = i % 2
+        const r = 3 + random() * 4
         return {
-            rain, delay: rain ? .28 + random() * 1.12 : random() * .23,
+            delay: rain ? .22 + random() ** 1.65 * 1.95 : random() * .3,
+            // Smaller flakes drift down more slowly. Each piece leaves independently.
+            fall: h * (.17 + r * .035 + random() * .28),
+            drag: 1.45 + random() * .9,
+            drift: 12 + random() * 35,
+            sway: 2 + random() * 3,
+            opacity: rain ? .8 : 1,
+            lifetime: 2.8 + random() * 2.4,
             x: rain ? random() * w : right * w,
             y: rain ? -20 : h * (.55 + random() * .28),
             vx: rain ? random() * 100 - 50 : (right ? -1 : 1) * w * (.12 + random() * .59),
-            vy: rain ? h * (.2 + random() * .21) : -h * (.72 + random() * .72),
-            r: 3 + random() * 4, phase: random() * 6.28, spin: random() * 8 - 4,
+            vy: rain ? -h * (.07 + random() * .12) : -h * (.74 + random() * .68),
+            r, phase: random() * 6.28, spin: random() * 8 - 4,
             color: colors[i % colors.length],
         }
     })
@@ -52,25 +62,30 @@ function confetti() {
     function draw(now) {
         start ??= now
         const elapsed = (now - start) / 1000
-        if (!layer.isConnected || elapsed > 4.7 || reduced()) return layer.remove()
+        if (!layer.isConnected || reduced()) return layer.remove()
+        let pending = false
         ctx.clearRect(0, 0, w, h)
         for (const p of bits) {
             const t = elapsed - p.delay
-            if (t <= 0) continue
-            const travel = 1 - Math.exp(-1.8 * t)
-            const x = p.x + p.vx * travel + 30 * Math.sin(4 * t + p.phase) * travel
-            const y = p.y + (p.rain ? p.vy * t + .055 * h * t * t : p.vy * travel + .56 * h * t)
-            if (y < -20 || y > h + 20) continue
+            if (t < 0) { pending = true; continue }
+            if (t >= p.lifetime) continue
+            const travel = 1 - Math.exp(-p.drag * t)
+            const x = p.x + (p.vx + p.drift * Math.sin(p.sway * t + p.phase)) * travel
+            const y = p.y + p.vy * travel + p.fall * t
+            if (y >= h + 8) continue
+            pending = true
+            if (y < -20) continue
             const angle = p.phase + p.spin * t
             ctx.save()
             ctx.translate(x, y)
             ctx.rotate(angle)
-            ctx.globalAlpha = Math.min(1, (4.7 - elapsed) * 2) * (p.rain ? .8 : 1)
+            ctx.globalAlpha = Math.min(1, (p.lifetime - t) / .55, (h + 8 - y) / (h * .1)) * p.opacity
             ctx.fillStyle = p.color
             ctx.scale(.16 + Math.abs(Math.cos(angle + t * 5)), 1)
             ctx.fillRect(-p.r / 2, -p.r, p.r, p.r * 2)
             ctx.restore()
         }
+        if (!pending) return layer.remove()
         frame = requestAnimationFrame(draw)
     }
     frame = requestAnimationFrame(draw)
@@ -156,17 +171,46 @@ function tick() {
 info.addEventListener('change', event => {
     if (event.target.name === 'objective') info.querySelector('[data-mode=comodin]').disabled = false
 })
-info.addEventListener('toggle', event => {
-    const menu = event.target
-    if (!menu.matches('.choose[open]')) return
-    const reveal = () => {
-        if (menu.open && menu.isConnected) menu.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'instant' : 'smooth' })
+// Keep <details> open while folding. A single eased timeline drives both
+// the panel height and the dialog scroll, including a mid-animation reversal.
+info.addEventListener('click', event => {
+    const summary = event.target.closest('.choose > summary')
+    if (!summary || event.defaultPrevented) return
+    event.preventDefault()
+    cancelAnimationFrame(pickerFrame)
+    const menu = summary.parentElement
+    const opening = !menu.open || menu.classList.contains('closing')
+    const from = menu.getBoundingClientRect().height
+    const scroll = dialog.scrollTop
+    if (!menu.open) menu.dataset.before = scroll
+    menu.open = true
+    menu.classList.toggle('closing', !opening)
+    menu.style.height = ''
+    const expanded = menu.getBoundingClientRect().height
+    const collapsed = summary.getBoundingClientRect().height + menu.offsetHeight - menu.clientHeight
+    const to = opening ? expanded : collapsed
+    const destination = opening
+        ? Math.min(dialog.scrollHeight - dialog.clientHeight, menu.offsetTop)
+        : Math.min(scroll, Number(menu.dataset.before) || 0)
+    const distance = Math.abs(to - from) / Math.max(1, expanded - collapsed)
+    const duration = reduced() ? 0 : 390 * Math.min(1, Math.sqrt(distance))
+    const start = performance.now()
+    function step(now) {
+        if (!menu.isConnected || !dialog.open) return
+        const t = duration ? Math.min(1, Math.max(0, now - start) / duration) : 1
+        const ease = t * t * (3 - 2 * t)
+        menu.style.height = (from + (to - from) * ease) + 'px'
+        dialog.scrollTop = scroll + (destination - scroll) * ease
+        if (t < 1) {
+            pickerFrame = requestAnimationFrame(step)
+        } else {
+            menu.open = opening
+            menu.classList.remove('closing')
+            menu.style.height = ''
+        }
     }
-    if (reduced() || !menu.animate) return reveal()
-    const top = menu.querySelector('summary').offsetHeight + 2
-    menu.animate([{ height: top + 'px' }, { height: menu.offsetHeight + 'px' }],
-        { duration: 260, easing: 'ease-out' }).onfinish = reveal
-}, true)
+    step(start)
+})
 
 function playJoker() {
     const target = info.querySelector('.covered')

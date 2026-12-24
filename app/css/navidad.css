@@ -43,7 +43,7 @@ time{font-variant-numeric:tabular-nums;font-weight:800;color:#ffe072;display:inl
 .ready .tag{background:#84ffb3;color:#12342f;border:2px solid #0b364d;border-radius:9px;padding:3px 11px}
 .claimed .gift{opacity:.67}
 @media(hover:hover){.tile:hover{border-color:#fff}.brand:hover,.cta:hover,#rules:hover{filter:brightness(1.13)}}
-dialog{background:#122454;border:1px solid #789bdd;border-radius:24px;padding:0;color:white;width:min(420px,92%);max-height:92dvh;box-shadow:0 24px 70px #02061b90;overscroll-behavior:contain}
+dialog{background:#122454;border:1px solid #789bdd;border-radius:24px;padding:0;color:white;width:min(420px,92%);max-height:92dvh;box-shadow:0 24px 70px #02061b90;overscroll-behavior:contain;overflow-anchor:none}
 dialog::backdrop{background:#02081dcc;backdrop-filter:blur(4px)}
 html{scrollbar-gutter:stable}
 html:has(dialog[open]){overflow:hidden}
@@ -167,7 +167,9 @@ details{margin-top:16px}summary{cursor:pointer;color:#ecd3ff}details .cta{margin
  .choose,.choose label{transition:background .18s,border-color .18s}
  .choose summary:after{transition:transform .26s,margin .26s}
  .choose summary img{transition:transform .22s}
- .choose[open]>*:not(summary){animation:arrival .25s .06s ease-out both}
+ .choose>*:not(summary){transition:opacity .21s,transform .28s}
+ .choose.closing>*:not(summary){opacity:0;transform:translateY(-5px)}
+ @starting-style{.choose[open]>*:not(summary){opacity:0;transform:translateY(-5px)}}
  .meter i{animation:fill .37s ease-out;transform-origin:left}
  .collect{animation:glow 2.4s ease-in-out infinite}
 }
@@ -296,10 +298,10 @@ details{margin-top:16px}summary{cursor:pointer;color:#ecd3ff}details .cta{margin
 }
 .choose summary:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:12px}
 .choose{overflow:hidden;border-radius:16px;background:#231956;border:1px solid #b88dff88;padding:0 12px}
-.choose summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 0;font:20px Lilita;color:#f5ddff}
+.choose summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 0;font:20px Lilita;color:#f5ddff}
 .choose summary::-webkit-details-marker{display:none}
 .choose summary:after{content:"";width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 2px 2px 0;margin:-3px 4px 0 7px}
-.choose[open] summary:after{transform:rotate(-135deg);margin-top:5px}
+.choose[open]:not(.closing) summary:after{transform:rotate(-135deg);margin-top:5px}
 .choose summary img,.used img{width:26px;height:26px}
 .choose p{margin:0 0 9px;color:#dacbff;font-weight:550}
 .choose label{display:flex;align-items:center;gap:10px;margin:6px 0;padding:10px;background:#392376;color:white;border:2px solid transparent;border-radius:10px;text-align:left;font:600 14px/1.35 Inter;cursor:pointer}
