@@ -481,6 +481,13 @@ test('el objeto de inventario se entrega solo una vez, incluso si falla el abono
     assert.deepEqual(deliveries, [user, other].map(id => [C.guild, id, item.id, 1]))
 })
 
+test('el nombre de #counting coincide en la misión, el cartel y el aviso sin imagen', async () => {
+    assert.equal(counting.tasks[0].label, 'Escribe 2 números correctos en #counting')
+    assert.match(R.poster(counting).alt, /#counting\b/)
+    const msg = await R.message({ ...counting, photo: false })
+    assert.match(msg.components.at(-1).toJSON().components[2].content, /#counting\b/)
+})
+
 test('avisos con saludo fuera del panel, color del día y accesos al canal correcto', async () => {
     const { CHANNELS } = require('../config/records')
     for (const [day, channel] of [[nova, CHANNELS.iaChannelId], [counting, CHANNELS.countingChannelId],
