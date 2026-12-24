@@ -1,4 +1,4 @@
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits,
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits,
     SlashCommandBuilder, StringSelectMenuBuilder } = require('discord.js')
 const Calendar = require('../../classes/ChristmasCalendar')
 const { store } = require('../../classes/ChristmasMissions')
@@ -73,7 +73,7 @@ async function view(client, cfg, dayId, page) {
 
 async function run(client, int) {
     if (!canReport(int.guildId, int.member)) {
-        return int.reply({ content: 'Solo la administración de TS puede consultar los canjes.', flags: MessageFlags.Ephemeral })
+        return int.reply({ content: 'Solo la administración de TS puede consultar los canjes.' })
     }
     const component = !!int.customId
     let dayId, page = 0
@@ -81,14 +81,14 @@ async function run(client, int) {
         if (int.customId === prefix + 'dia') dayId = Number(int.values[0])
         else {
             const match = /^navidad-canjes:(\d{1,2}):(\d{1,8})$/.exec(int.customId)
-            if (!match) return int.reply({ content: 'Vuelve a abrir /navidad canjes.', flags: MessageFlags.Ephemeral })
+            if (!match) return int.reply({ content: 'Vuelve a abrir /navidad canjes.' })
             dayId = Number(match[1])
             page = Number(match[2])
         }
         await int.deferUpdate()
     } else {
         dayId = int.options.getInteger('dia') ?? 0
-        await int.deferReply({ flags: MessageFlags.Ephemeral })
+        await int.deferReply()
     }
     try {
         return await int.editReply(await view(client, Calendar.settings(), dayId, page))

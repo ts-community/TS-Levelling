@@ -163,7 +163,7 @@ module.exports = function page(model) {
     <meta name="twitter:title" content="${title}">
     <meta name="twitter:description" content="${summary}">
     <meta name="twitter:image" content="${cover}">
-    <link rel="icon" href="/assets/server-icon-128.webp"><link rel="stylesheet" href="/css/navidad.css?v=2412j">
+    <link rel="icon" href="/assets/server-icon-128.webp"><link rel="stylesheet" href="/css/navidad.css?v=2412k">
     <script defer src="/assets/navidad/calendario.js?v=2412h"></script></head>
     <body data-now="${now}">
     <header><div class="wrap"><a class="brand" href="https://tscommunity.es/"><img width="38" height="38" src="/assets/server-icon-128.webp" alt="">

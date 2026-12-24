@@ -567,10 +567,25 @@ test('/navidad canjes se registra solo en TS y conserva el resto de comandos', a
     assert.deepEqual(actions, ['navidad'])
 })
 
-test('/navidad canjes separa las entregas pendientes, limita el acceso y pagina en privado', mongo, async t => {
+test('/navidad canjes responde en el canal tras comprobar permisos', async () => {
+    const cmd = require('../commands/slash/navidad')
+    let reply, deferred, edited
+    await cmd.run({}, {
+        guildId: C.guild,
+        member: { permissions: { has: name => name === 'Administrator' } },
+        options: { getInteger: () => 99 },
+        reply: value => { reply = value },
+        deferReply: value => { deferred = value },
+        editReply: value => { edited = value },
+    })
+    assert.equal(reply, undefined)
+    assert.equal(deferred, undefined)
+    assert.deepEqual(edited, { content: 'Ese día no existe.', components: [] })
+})
+
+test('/navidad canjes separa las entregas pendientes, limita el acceso y pagina en público', mongo, async t => {
     const cmd = require('../commands/slash/navidad')
     const client = await setup(t)
-    const { MessageFlags } = require('discord.js')
     const member = { permissions: { has: name => name === 'Administrator' } }
     const ids = Array.from({ length: 16 }, (_, i) => String(BigInt(user) + BigInt(i)))
     await M.store(client).insertMany(ids.map((id, i) => ({
@@ -581,10 +596,10 @@ test('/navidad canjes separa las entregas pendientes, limita el acceso y pagina 
         reply: r => { result = r }, deferReply: r => { deferred = r }, deferUpdate: () => { updates++ },
         editReply: r => { result = r } }
     await cmd.run(client, { ...int, guildId: 'other' })
-    assert.equal(result.flags, MessageFlags.Ephemeral)
+    assert.equal(result.flags, undefined)
     assert.equal(deferred, undefined)
     await cmd.run(client, int)
-    assert.equal(deferred.flags, MessageFlags.Ephemeral)
+    assert.equal(deferred, undefined)
     assert.match(result.content, /15 confirmados - 1 en revisión/)
     assert.doesNotMatch(result.content, /<@/)
     const menu = result.components[0].toJSON().components[0]
@@ -601,7 +616,7 @@ test('/navidad canjes separa las entregas pendientes, limita el acceso y pagina 
     assert.equal(result.components[1].toJSON().components[1].disabled, true)
     await cmd.run(client, { ...int, customId: next, member: {} })
     assert.equal(updates, 2)
-    assert.equal(result.flags, MessageFlags.Ephemeral)
+    assert.equal(result.flags, undefined)
     assert.doesNotMatch(result.content, /<@/)
     await cmd.run(client, { ...int, options: { getInteger: () => 2 } })
     assert.match(result.content, /Todavía no hay canjes/)
