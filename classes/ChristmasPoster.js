@@ -33,7 +33,7 @@ const badges = {
 }
 // Sample the rendered icon (works for SVG and PNG). Ignore transparent pixels,
 // white highlights and dark outlines. Gold trim shouldn't dominate every gift.
-function winterPalette(image, createCanvas) {
+function winterPalette(image, createCanvas, art) {
     const sample = createCanvas(48, 48).getContext('2d')
     sample.drawImage(image, 0, 0, 48, 48)
     const pixels = sample.getImageData(0, 0, 48, 48).data
@@ -50,9 +50,9 @@ function winterPalette(image, createCanvas) {
     }
     const peak = Math.max(...bands)
     const hue = peak ? bands.indexOf(peak) * 15 : 210
-    // Offset towards cooler tones for contrast. Yellow stars get an indigo sky.
-    const sky = hue < 30 ? 330 + hue / 2 : hue <= 75 ? 198 + hue :
-        hue < 180 ? hue * .65 + 104 : hue > 315 ? hue - 60 : hue * .55 + 112
+    // Use the actual hue. Only Inocentes has a fixed theme. Keep contrast by
+    // darkening the snow scene, never by switching to the complementary hue.
+    const sky = art === 'inocentes' ? 274 : hue
     const tint = (saturation, lightness) => {
         const c = saturation * Math.min(lightness, 1 - lightness)
         const rgb = [0, 8, 4].map(n => {
@@ -62,7 +62,9 @@ function winterPalette(image, createCanvas) {
         })
         return '#' + rgb.join('')
     }
-    return { base: tint(.67, .13), mid: tint(.65, .28), light: tint(.57, .46), halo: tint(.9, .81) }
+    const gold = sky >= 30 && sky <= 75
+    return { base: tint(.7, .115), mid: tint(gold ? .86 : .64, gold ? .21 : .25),
+        light: tint(gold ? .98 : .61, gold ? .39 : .43), halo: tint(.94, .79) }
 }
 
 function backdrop(ctx, day, h, { base, mid, light, halo }, cx, cy) {
@@ -211,7 +213,7 @@ async function render(day) {
     const canvas = createCanvas(1120, h)
     const ctx = canvas.getContext('2d')
     const cx = 930, cy = h * .5
-    const palette = winterPalette(gift, createCanvas)
+    const palette = winterPalette(gift, createCanvas, art)
     backdrop(ctx, day, h, palette, cx, cy)
     ctx.save()
     ctx.translate(cx, cy)

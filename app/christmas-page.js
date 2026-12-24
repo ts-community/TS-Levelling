@@ -2,7 +2,7 @@ const { escapeHtml } = require('./page-meta')
 const { fmt, current } = require('../classes/ChristmasCalendar')
 
 const rarity = { verde: 'Especial', azul: 'Superespecial', morado: 'Épico', rojo: 'Mítico', oro: 'Legendario' }
-const { guild, path } = require('../classes/ChristmasCalendar')
+const { guild, path, base } = require('../classes/ChristmasCalendar')
 function theme(day) {
     return rarity[day.art] ? 'standard ' + day.art : day.art === 'inocentes' ? 'prank' : 'festive'
 }
@@ -50,14 +50,14 @@ function reward(d) {
         d.prize.item && `<span>😊 ${escapeHtml(d.prize.item.name)}</span>`,
         joker && '<span>🃏 Comodín de Navidad</span>',
         stickerName && `<span>Sticker «${escapeHtml(stickerName)}»</span>`,
-    ].filter(Boolean).join('')
+    ].filter(Boolean)
     const extra = roles.filter(r => r.replaced).map(r => `${escapeHtml(r.name)} (+${fmt(r.value)})`)
     const compensation = roles.map(r => {
         const condition = r.key === 'elfo' ? 'Elfo Navideño o un rango superior' : escapeHtml(r.name)
         return `Si ya tienes ${condition}, recibes ${fmt(r.value)} monedas en su lugar.`
     }).join(' ')
-    return `<section class="prize"><h3>${paid ? 'Has recibido' : 'Recompensa'}</h3>
-        <div class="items">${items}</div>
+    return `<section class="prize"><h3>${paid ? 'Has recibido' : items.length > 1 ? 'Recompensas' : 'Recompensa'}</h3>
+        <div class="items">${items.join('')}</div>
         ${d.prize.item ? `<p>${paid ? 'Ya está en tu inventario.' : 'Se añadirá a tu inventario.'} Para personalizarlo, <a class="channel" href="https://discord.com/channels/${guild}/1163179831203221644" target="_blank" rel="noopener">abre un ticket ↗</a>.</p>` : ''}
         ${extra.length ? `<p>El total incluye la compensación por ${extra.join(' y ')}.</p>` : ''}
         ${compensation && !paid && d.status !== 'pending' ? `<p>${compensation}</p>` : ''}
@@ -107,15 +107,9 @@ function detail(d, model) {
     const cap = `<div class="cap ${theme(d)}">${keepsake}${box(d)}<span>${edition(d)}</span></div>`
     const prank = paid && d.art === 'inocentes' && d.prize.coins === 1 && d.prize.joker
     const reveal = prank ? `<aside class="surprise" hidden>
-        <svg width="0" height="0" aria-hidden="true" style="position:absolute">
-            <defs><filter id="coin-sharp" color-interpolation-filters="sRGB">
-                <feGaussianBlur in="SourceGraphic" stdDeviation="1.25" result="soft"/>
-                <feComposite in="SourceGraphic" in2="soft" operator="arithmetic" k2="1.6" k3="-0.6"/>
-            </filter></defs>
-        </svg>
-        <div class="flip-coin" aria-hidden="true"><img alt="" src="/assets/navidad/moneda.png">
+        <div class="flip-coin" aria-hidden="true"><img alt="" src="/assets/navidad/moneda-giro.svg">
             ${Array.from({ length: 7 }, (_, i) => `<i style="transform:translateZ(${i - 3}px)"></i>`).join('')}
-            <img alt="" src="/assets/navidad/moneda.png"></div>
+            <img alt="" src="/assets/navidad/moneda-giro.svg"></div>
         <div class="magic" aria-hidden="true">${Array.from({ length: 16 }, (_, i) =>
             `<i style="--angle:${i * 22.5}deg">✦</i>`).join('')}</div>
         <div class="joker-card">
@@ -144,12 +138,33 @@ module.exports = function page(model) {
     const count = days.filter(x => x.status === 'claimed').length
     const timer = days.find(x => x.open > now)?.open || (now < end ? end : null)
     const endText = new Date(end).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+    const title = 'Calendario Navideño - TS Community Brawl'
+    const summary = escapeHtml(`Del 24 de diciembre al 6 de enero, abre un regalo cada día a las ${hour} (hora peninsular). Completa misiones en Discord y recupera las de días anteriores.`)
+    const canonical = escapeHtml(base)
+    const cover = escapeHtml(new URL('/assets/navidad/portada.jpg', base).href)
     return `<!doctype html><html lang="es"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#091335">
     <meta name="csrf-token" content="${escapeHtml(model.csrf || '')}">
-    <title>Calendario Navideño · TS Community Brawl</title>
-    <link rel="icon" href="/assets/server-icon-128.webp"><link rel="stylesheet" href="/css/navidad.css?v=2412f">
-    <script defer src="/assets/navidad/calendario.js?v=2412f"></script></head>
+    <title>${title}</title>
+    <meta name="description" content="${summary}">
+    <meta name="robots" content="${model.indexable && !signedIn ? 'index, follow, max-image-preview:large' : 'noindex, nofollow'}">
+    <link rel="canonical" href="${canonical}">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="es_ES">
+    <meta property="og:site_name" content="TS Community Brawl">
+    <meta property="og:title" content="${title}">
+    <meta property="og:description" content="${summary}">
+    <meta property="og:url" content="${canonical}">
+    <meta property="og:image" content="${cover}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Calendario Navideño de TS Community Brawl del 24 de diciembre al 6 de enero">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="${title}">
+    <meta name="twitter:description" content="${summary}">
+    <meta name="twitter:image" content="${cover}">
+    <link rel="icon" href="/assets/server-icon-128.webp"><link rel="stylesheet" href="/css/navidad.css?v=2412g">
+    <script defer src="/assets/navidad/calendario.js?v=2412g"></script></head>
     <body data-now="${now}">
     <header><div class="wrap"><a class="brand" href="https://tscommunity.es/"><img width="38" height="38" src="/assets/server-icon-128.webp" alt="">
     <span>TS Community <em>Brawl</em></span></a><div class="tools">

@@ -404,7 +404,7 @@ test('Inocentes no revela su premio en web, aviso, texto alternativo ni imagen a
     assert.equal(await C.claim(client, custom, day.id, user, deps), 'paid')
     const receipt = page(await state())
     assert.match(receipt, /Repetir animación/)
-    assert.match(receipt, /class="flip-coin"[^>]*><img alt="" src="\/assets\/navidad\/moneda\.png"/)
+    assert.match(receipt, /class="flip-coin"[^>]*><img alt="" src="\/assets\/navidad\/moneda-giro\.svg"/)
     assert.doesNotMatch(receipt, /nova-avatar|nova\.webp/)
 })
 
@@ -585,5 +585,53 @@ test('el objeto se encuentra con emojis delante o detrás, sin aceptar otros nom
     }
     for (const names of [[], ['Emoji Navideño 2 🎄'], ['Super Emoji Navideño'], ['Emoji Navideño 🎄', '🎁 Emoji Navideño']]) {
         assert.deepEqual(await run(names), ['offline', []], names.join())
+    }
+})
+
+test('solo la portada pública activa es indexable y los metadatos no incluyen datos de usuario', async t => {
+    const app = require('express')()
+    const options = { config: cfg, now: () => first.open }
+    app.use((req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next() })
+    require('../routes/christmas')(app, {}, () => null, options)
+    const http = app.listen(0, '127.0.0.1')
+    await once(http, 'listening')
+    t.after(() => http.close())
+    const request = (query = '') => new Promise((resolve, reject) => {
+        require('node:http').get({
+            host: '127.0.0.1', port: http.address().port, path: C.path + query,
+            headers: { host: new URL(C.base).hostname },
+        }, res => {
+            let body = ''
+            res.on('data', chunk => body += chunk)
+            res.on('end', () => resolve({ headers: res.headers, body }))
+        }).on('error', reject)
+    })
+    const { headers, body } = await request()
+    assert.match(headers['x-robots-tag'], /^index, follow/)
+    assert.equal(headers['cache-control'], 'private, no-store')
+    assert.match(body, /<title>Calendario Navideño - TS Community Brawl<\/title>/)
+    assert.ok(body.includes(`rel="canonical" href="${C.base}"`))
+    assert.ok(body.includes(`property="og:url" content="${C.base}"`))
+    assert.match(body, /property="og:image" content="https:\/\/[^"]+\/portada\.jpg"/)
+    assert.match(body, /name="description" content="[^"]+Discord/)
+    assert.match(body, /<h3>Recompensas<\/h3>/)
+    assert.match((await request('?dia=1')).headers['x-robots-tag'], /^noindex/)
+    options.now = () => cfg.end
+    assert.match((await request()).headers['x-robots-tag'], /^noindex/)
+    const model = await C.state({}, cfg, null, nova.open)
+    const personal = page({ ...model, signedIn: true, indexable: false, viewer: { name: 'UsuarioLocal', avatar: '/avatar.png' } })
+    assert.match(personal, /<h3>Recompensa<\/h3>/)
+    assert.match(personal, /name="robots" content="noindex/)
+    assert.doesNotMatch(personal.split('</head>')[0], /UsuarioLocal/)
+})
+
+test('los fondos de reloj, estrella, corona y regalo de oro siguen siendo dorados', async () => {
+    const { createCanvas, loadImage } = require('@napi-rs/canvas')
+    const ctx = createCanvas(1, 1).getContext('2d')
+    for (const art of ['reloj', 'estrella', 'corona', 'oro', 'azul']) {
+        const image = await loadImage(await require('../classes/ChristmasPoster').render({ ...first, art }))
+        ctx.drawImage(image, 736, 18, 12, 12, 0, 0, 1, 1)
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+        assert.ok(art === 'azul' ? b > r : r > b && g > b, art + ' ' + [r, g, b])
     }
 })

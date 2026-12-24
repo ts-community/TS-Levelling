@@ -42,10 +42,15 @@ time{font-variant-numeric:tabular-nums;font-weight:800;color:#ffe072;display:inl
 .tag{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);font-size:15px;line-height:1.15;white-space:nowrap}
 .ready .tag{background:#84ffb3;color:#12342f;border:2px solid #0b364d;border-radius:9px;padding:3px 11px}
 .claimed .gift{opacity:.67}
-@media(hover:hover){.tile:hover{transform:translateY(-4px);border-color:#fff}.brand:hover,.cta:hover,#rules:hover{filter:brightness(1.13)}}
+@media(hover:hover){.tile:hover{border-color:#fff}.brand:hover,.cta:hover,#rules:hover{filter:brightness(1.13)}}
 dialog{background:#122454;border:1px solid #789bdd;border-radius:24px;padding:0;color:white;width:min(420px,92%);max-height:92dvh;box-shadow:0 24px 70px #02061b90;overscroll-behavior:contain}
 dialog::backdrop{background:#02081dcc;backdrop-filter:blur(4px)}
-body:has(dialog[open]){overflow:hidden}
+html{scrollbar-gutter:stable}
+html:has(dialog[open]){overflow:hidden}
+@supports not (scrollbar-gutter:stable){
+ html:has(dialog[open]){overflow-y:scroll}
+}
+#info{position:relative;overflow:clip}
 .close{position:absolute;right:11px;top:11px;width:36px;height:36px;font:26px/1 Inter,sans-serif;background:#06112eaa;border-radius:50%;z-index:2}
 .cap{height:130px;display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center}
 .cap .gift{height:98px;width:110px}
@@ -114,9 +119,10 @@ p,.notice:not(:empty){font-size:13px;line-height:1.5;color:#c1d5ff;margin:10px 0
 .tile .name{position:absolute;inset:64% 3% auto;font:400 clamp(13px,1.15vw,17px)/1 Lilita,Inter,sans-serif;letter-spacing:.05px;text-shadow:0 2px 3px #0005}
 .tile.festive .name{text-shadow:none}
 .tile.locked .name{top:80%}
-.ready .tag,.claimed .tag{font-size:14px;line-height:1}
-.claimed .tag{color:#93ffc7}
-.festive.claimed .tag{color:#085833}
+.ready .tag{font-size:14px;line-height:1}
+.claimed .tag{font-size:16px;line-height:1.1;color:#bcffde;background:#062937ed;border-radius:20px;padding:3px 11px;bottom:5%}
+.tile.claimed .name{top:61%}
+.tile.claimed .gift{height:39%}
 .cap span{position:absolute;bottom:10px;left:13px;font:400 14px Lilita;padding:5px 10px;border-radius:20px;background:#0a1039cf;color:white}
 .cap .gift{filter:drop-shadow(0 5px 5px #23126c41)}
 .items{font-weight:700}
@@ -129,12 +135,14 @@ p,.notice:not(:empty){font-size:13px;line-height:1.5;color:#c1d5ff;margin:10px 0
 .cap:before{inset:-155% -24%}
 .receipt .cap:before{background:repeating-conic-gradient(#fff3 0deg 11deg,transparent 11deg 28deg)}
 .confetti{position:fixed;margin:0;padding:0;border:0;background:transparent;width:100vw;height:100dvh;max-width:none;max-height:none;pointer-events:none;z-index:3;inset:0;overflow:hidden}
-.confetti i{position:absolute;height:12px;width:7px;top:-12px;border-radius:2px}
 details{margin-top:16px}summary{cursor:pointer;color:#ecd3ff}details .cta{margin-top:8px}
 @media(max-width:650px){
  .tile .name{font-size:clamp(11px,3.2vw,15px);letter-spacing:-.2px;top:64%}
  .tile.locked .name{top:79%}
- .ready .tag,.claimed .tag{font-size:12px}
+ .ready .tag{font-size:12px}
+ .tile.claimed .tag{font-size:13px;padding:3px 8px;bottom:4%}
+ .tile.claimed .name{top:60%}
+ .tile.claimed .gift{height:36%}
  .cap span{font-size:12px;left:8px;bottom:7px}
  .receipt .cap{height:130px}
  .receipt .items span{font-size:15px}
@@ -150,13 +158,16 @@ details{margin-top:16px}summary{cursor:pointer;color:#ecd3ff}details .cta{margin
  .cap:before,.tile:before{animation:rays 48s linear infinite}
  .cap:before{animation-duration:26s}
  .celebrate .cap:before{animation-duration:10s}
- .celebrate .gift{animation:reveal 1.25s both}
- .celebrate .success{animation:arrival .45s .58s both}
- .celebrate .spark{animation:twinkle 1.65s .22s both}
- .celebrate .items span{animation:prize .58s .85s both}
- .celebrate .items span:nth-child(2){animation-delay:1.04s}
- .celebrate .items span:nth-child(3){animation-delay:1.23s}
- .receipt .items span{animation:arrival .4s ease-out}
+ .celebrate .cap{animation:dim .32s ease-out both}
+ .celebrate .gift{animation:reveal .7s ease-out both}
+ .celebrate .spark{animation:twinkle 1.25s .12s both}
+ .celebrate h2,.celebrate .success{animation:arrival .36s .2s ease-out both}
+ .celebrate .prize{animation:arrival .4s .42s ease-out both}
+ .celebrate .content>button{animation:arrival .32s .65s ease-out both}
+ .choose,.choose label{transition:background .18s,border-color .18s}
+ .choose summary:after{transition:transform .26s,margin .26s}
+ .choose summary img{transition:transform .22s}
+ .choose[open]>*:not(summary){animation:arrival .25s .06s ease-out both}
  .meter i{animation:fill .37s ease-out;transform-origin:left}
  .collect{animation:glow 2.4s ease-in-out infinite}
 }
@@ -173,12 +184,9 @@ details{margin-top:16px}summary{cursor:pointer;color:#ecd3ff}details .cta{margin
 .festive .number{color:#5d300d;text-shadow:0 2px #ffffff50}
 
 @keyframes reveal{
- 0%{opacity:0;transform:scale(.1) rotate(18deg)}
- 28%{opacity:1;transform:scale(.84) rotate(-16deg)}
- 42%{transform:scale(.76) rotate(9deg)}
- 62%{transform:scale(1.2) rotate(-13deg);filter:drop-shadow(0 0 20px #fff)}
-}
-@keyframes prize{0%{opacity:0;transform:translateY(12px) scale(.8)}65%{transform:scale(1.09)}}
+ from{opacity:0;transform:scale(.62) rotate(6deg)}
+ 65%{opacity:1;transform:scale(1.04) rotate(-9deg)}
+ to{transform:scale(1) rotate(-8deg)}}
 @keyframes twinkle{0%,100%{opacity:0;scale:.25}33%,68%{opacity:1;scale:1.22}}
 .open-day{position:absolute;inset:0;z-index:1}
 .open-day:focus-visible{outline-offset:-5px;border-radius:inherit}
@@ -220,15 +228,15 @@ details{margin-top:16px}summary{cursor:pointer;color:#ecd3ff}details .cta{margin
 .cap .questions{inset:0 18%}
 .cap .questions b{font-size:64px}
 .confetti::backdrop{background:transparent;pointer-events:none}
-.confetti i:nth-child(3n){border-radius:50%;height:8px}
 .surprise:not([hidden]){display:grid;place-items:center;position:relative;overflow:hidden;height:clamp(360px,80dvh,455px);
  perspective:720px;background:radial-gradient(circle at 50% 40%,#eb9aff,#852acf 43%,#250d5b 85%)}
+.surprise.leaving:not([hidden]){position:absolute;inset:0;z-index:2;pointer-events:none;animation:fade-stage .45s ease-in-out both}
+@keyframes fade-stage{to{opacity:0;transform:translateY(-8px) scale(.96)}}
 .surprise:before{content:"";position:absolute;inset:-80%;background:repeating-conic-gradient(#ffffff24 0deg 9deg,transparent 9deg 24deg);animation:rays 16s linear infinite}
 .flip-coin,.joker-card{position:absolute;top:42%;transform-style:preserve-3d}
 .flip-coin{top:round(nearest,42%,1px);width:120px;height:128px;animation:toss 4.31s both}
 .flip-coin img,.flip-coin i{position:absolute;inset:0;width:100%;height:100%}
 .flip-coin i{background:linear-gradient(#ffda42,#ff9716 48%,#a44611);border-radius:60px;border:2px solid #411d16}
-.flip-coin img{filter:url(#coin-sharp)}
 .flip-coin img:first-child{transform:translateZ(-4px) rotateY(180deg)}
 .flip-coin img:last-child{transform:translateZ(4px)}
 /* A held coin flips edge-on before the back of the card turns into view. */
@@ -281,11 +289,17 @@ details{margin-top:16px}summary{cursor:pointer;color:#ecd3ff}details .cta{margin
  from{opacity:0;transform:translateY(8px) scale(.93)}
  to{opacity:1;transform:translateY(0) scale(1)}}
 .items .mystery{background:#562696;border:1px solid #db99ff;color:#ffe799;font:25px Lilita;letter-spacing:3px;padding:5px 25px}
-.choose{border-radius:16px;background:#231956;border:1px solid #b88dff88;padding:0 12px}
+@media(hover:hover){
+ .choose:has(summary:hover){border-color:#e4b7ff;background:#412379}
+ .choose summary:hover img{transform:rotate(-10deg) scale(1.12)}
+ .choose label:hover{border-color:#be91f9}
+}
+.choose summary:focus-visible{outline:2px solid #fff;outline-offset:-3px;border-radius:12px}
+.choose{overflow:hidden;border-radius:16px;background:#231956;border:1px solid #b88dff88;padding:0 12px}
 .choose summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 0;font:20px Lilita;color:#f5ddff}
 .choose summary::-webkit-details-marker{display:none}
 .choose summary:after{content:"";width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 2px 2px 0;margin:-3px 4px 0 7px}
-.choose[open] summary:after{transform:rotate(225deg);margin-top:5px}
+.choose[open] summary:after{transform:rotate(-135deg);margin-top:5px}
 .choose summary img,.used img{width:26px;height:26px}
 .choose p{margin:0 0 9px;color:#dacbff;font-weight:550}
 .choose label{display:flex;align-items:center;gap:10px;margin:6px 0;padding:10px;background:#392376;color:white;border:2px solid transparent;border-radius:10px;text-align:left;font:600 14px/1.35 Inter;cursor:pointer}

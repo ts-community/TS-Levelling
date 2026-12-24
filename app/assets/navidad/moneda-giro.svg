@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="512" viewBox="0 0 60 64">
+  <!-- Contours and highlights measured on the 60 × 64 currency icon. -->
+  <defs>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop offset=".82" stop-color="#161317"/>
+      <stop offset="1" stop-color="#a39f9c"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="58" height="62" rx="29" fill="url(#edge)" stroke="#0c090f" stroke-width="2"/>
+  <circle cx="30" cy="30" r="29" fill="#f9b608" stroke="#0c090f" stroke-width="2"/>
+  <path fill="#fede5a" d="M11.5 26C6 13 24 1 36 9.5L40 14Q20 11 11.5 26M20 47Q41 52 49 32C55 48 32 63 20 47"/>
+  <circle cx="30.1" cy="30.4" r="19.1" fill="#5b0a1c"/>
+  <path fill="#f7b524" d="M21.8 45.9V42.5C8 34.8 13.7 14.8 30.1 14.8S52 34.8 38.6 42.5V45.9Z"/>
+  <g fill="#610d23">
+    <circle cx="22.7" cy="33.9" r="4.85"/><circle cx="37.5" cy="33.9" r="4.85"/>
+    <path d="M30.1 35.1 32.6 39.2H27.6Z"/>
+  </g>
+  <ellipse cx="23.2" cy="22.1" rx="5.95" ry="3.85" transform="rotate(-32 23.2 22.1)" fill="#fffefb"/>
+</svg>

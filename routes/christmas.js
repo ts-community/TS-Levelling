@@ -41,7 +41,10 @@ module.exports = function register(app, client, getDiscordInfo, options = {}) {
         if (req.hostname !== new URL(base).hostname) return res.redirect(base)
         const user = await getDiscordInfo(req, true)
         const model = await Calendar.state(client, cfg, user?.id, options.now?.())
-        res.send(page({ ...model, viewer: viewer(user), csrf: user ? calendarToken(req) : '' }))
+        // Only the anonymous landing page is discoverable. Keep every response uncached.
+        const indexable = model.enabled && !user && req.originalUrl === path && model.now < model.end
+        if (indexable) res.set('X-Robots-Tag', 'index, follow, max-image-preview:large')
+        res.send(page({ ...model, indexable, viewer: viewer(user), csrf: user ? calendarToken(req) : '' }))
     })
     app.post([path + '/reclamar', path + '/saldo', path + '/comodin', path + '/logout'], privatePage, limit, async (req, res) => {
         if (req.get('origin') !== new URL(base).origin || !req.is('application/json') || !verifyCalendarToken(req)) {
