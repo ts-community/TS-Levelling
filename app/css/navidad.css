@@ -1,7 +1,7 @@
 @font-face{font-family:Inter;src:url(/assets/fonts/inter-latin-wght-normal.woff2)}
 @font-face{font-family:Lilita;src:url(/assets/fonts/lilita-one-latin-400-normal.woff2)}
 *{box-sizing:border-box}
-body{margin:0;color:white;background-color:#091335;background-image:linear-gradient(180deg,transparent 45%,#091335 100%),url(/assets/navidad/valle.svg);background-position:center 66px;background-size:100% 440px;background-repeat:no-repeat;font:15px Inter,system-ui,sans-serif;min-height:100vh}
+body{margin:0;color:white;background-color:#091335;background-image:linear-gradient(180deg,transparent 45%,#091335 100%),url(/assets/navidad/valle.svg);background-position:center 66px;background-size:100% 520px,100% 440px;background-repeat:no-repeat;font:15px Inter,system-ui,sans-serif;min-height:100vh}
 button,a{color:inherit;font:inherit;cursor:pointer;text-decoration:none;background:none;border:0;padding:0}
 button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:3px}
 .wrap{width:min(1090px,93%);margin:auto}
@@ -95,7 +95,7 @@ p,.notice:not(:empty){font-size:13px;line-height:1.5;color:#c1d5ff;margin:10px 0
  .tile{height:162px}
 }
 @media(max-width:650px){
- body{background-image:url(/assets/navidad/valle.svg);background-size:auto 300px;background-position:center 57px}
+ body{background-size:100% 360px,auto 300px;background-position:center 57px}
  header .wrap{height:56px}.brand{font-size:1.15rem;gap:8px}.brand img{width:33px;height:33px}
  #rules{font-size:12px;gap:5px}
  .title{padding:24px 0 26px}.title span{font-size:10px}
