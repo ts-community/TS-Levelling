@@ -70,6 +70,39 @@ test('filtra bots, comandos y reacciones propias y cuenta la actividad en casill
     assert.deepEqual(saved, [M.key(first, 'mensajes', user), M.key(messages, 'mensajes', user), M.key(channels, 'canales', user), M.key(joke, 'reacciones', other)])
 })
 
+test('el propósito de Año Nuevo requiere completar la frase durante la misión y solo guarda el ID', async () => {
+    const client = new EventEmitter()
+    const writes = []
+    client.db = { model: { db: { collection: () => ({ updateOne: async (filter, update) => writes.push({ filter, update }) }) } } }
+    const day = { ...cfg.days[8], tasks: [M.objective({ tipo: 'proposito', objetivo: 1 })] }
+    M.listen(client, { ...cfg, days: [day] })
+    const [say] = client.listeners('messageCreate')
+    const msg = { id: 'm1', guild: { id: C.guild }, author: { id: user }, createdTimestamp: day.open,
+        content: 'En 2027 quiero llegar a Maestro' }
+    for (const content of ['En 2027 quiero', 'En 2027 quiero…', 'En 2027 quierooo', 'En 2026 quiero ganar']) {
+        await say({ ...msg, content })
+    }
+    await say({ ...msg, author: { id: user, bot: true } })
+    await say({ ...msg, createdTimestamp: day.open - 1 })
+    await say({ ...msg, createdTimestamp: day.close })
+    assert.equal(writes.length, 0)
+    await say(msg)
+    await say({ ...msg, id: 'm2', content: '  EN 2027, quiero... ganar un torneo 🎉' })
+    assert.equal(writes.length, 2)
+    assert.equal(writes[0].filter._id, M.key(day, 'proposito', user))
+    assert.match(JSON.stringify(writes[0].update), /"m1"/)
+    assert.doesNotMatch(JSON.stringify(writes), /Maestro|torneo/)
+})
+
+test('las capturas distinguen singular y plural en el cartel y el aviso', async () => {
+    for (const [objetivo, label] of [[1, 'un pokemon'], [3, '3 pokemons']]) {
+        const day = { ...cfg.days[9], tasks: [M.objective({ tipo: 'pokemon', objetivo })] }
+        assert.ok(R.poster(day).alt.includes('Captura ' + label + ' en #pokétwo'))
+        const msg = await R.message({ ...day, photo: false })
+        assert.ok(msg.components.at(-1).toJSON().components[0].content.includes(objetivo === 1 ? 'un pokemon en' : 'pokemons en'))
+    }
+})
+
 test('CSRF ligado a la sesión y origen exacto en escrituras', () => {
     const req = { headers: { cookie: 'polaris=one' }, get: k => req.headers[k],
         method: 'POST', hostname: new URL(C.base).hostname }

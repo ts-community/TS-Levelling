@@ -21,7 +21,7 @@ function guidance(task) {
     switch (task.type) {
         case 'nova': return `Habla con <@${CHANNELS.iaBotId}> en ${channel}.`
         case 'counting': return `Continúa la cuenta en ${channel}.`
-        case 'pokemon': return `Captura Pokémon en ${channel}.`
+        case 'pokemon': return `Captura ${task.goal === 1 ? 'un pokemon' : 'pokemons'} en ${channel}.`
         case 'saldo': return `Consulta tu saldo en ${channel}.`
         default: return ''
     }

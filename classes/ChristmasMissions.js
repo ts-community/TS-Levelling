@@ -8,12 +8,13 @@ const labels = {
     mensajes: n => n === 1 ? 'Envía un mensaje' : `Envía ${n} mensajes`,
     canales: n => `Escribe en ${n} canales distintos`,
     felicitacion: () => 'Escribe «Feliz Año Nuevo»',
+    proposito: () => 'Completa en el chat la frase «En 2027 quiero…»',
     reacciones: (n, emoji) => `Reacciona${emoji ? ' con ' + emoji : ''} a ${n} mensajes distintos de otros miembros`,
     ahorro: n => `Ahorra ${fmt(n)} monedas nuevas`,
     saldo: n => `Alcanza ${fmt(n)} monedas entre efectivo y banco`,
     nova: n => 'Menciona a Nova Navideña o responde a uno de sus mensajes' + (n > 1 ? ` (${n} veces)` : ''),
     counting: n => `Escribe ${n} números correctos en #counting`,
-    pokemon: n => n === 1 ? 'Captura un Pokémon en #pokétwo' : `Captura ${n} Pokémon en #pokétwo`,
+    pokemon: n => n === 1 ? 'Captura un pokemon en #pokétwo' : `Captura ${n} pokemons en #pokétwo`,
 }
 const channels = { nova: CHANNELS.iaChannelId, counting: CHANNELS.countingChannelId,
     pokemon: CHANNELS.poketwoChannelId, saldo: CHANNELS.economyChannelId }
@@ -98,9 +99,13 @@ function listen(client, cfg) {
     client.on('messageCreate', msg => {
         if (msg.guild?.id !== guild || msg.system || msg.author.bot || msg.webhookId || /^[,./!]/.test(msg.content?.trim())) return
         const base = { guild: msg.guild.id, user: msg.author.id, at: msg.createdTimestamp }
-        const greeting = /(?:^|[^\p{L}\p{N}])feliz\s+año\s+nuevo(?![\p{L}\p{N}])/iu.test((msg.content || '').normalize('NFC'))
+        const text = (msg.content || '').normalize('NFC').trim()
+        const greeting = /(?:^|[^\p{L}\p{N}])feliz\s+año\s+nuevo(?![\p{L}\p{N}])/iu.test(text)
+        // A copied prompt or punctuation alone is not a resolution. Store only the message ID.
+        const resolution = /^en\s+2027\s*,?\s+quiero\b[\s\S]*\p{L}/iu.test(text)
         return Promise.all([
             greeting && save({ ...base, type: 'felicitacion', id: msg.id }),
+            resolution && save({ ...base, type: 'proposito', id: msg.id }),
             save({ ...base, type: 'mensajes', id: msg.id }),
             save({ ...base, type: 'canales', id: msg.channelId }),
         ])

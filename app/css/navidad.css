@@ -44,14 +44,18 @@ time{font-variant-numeric:tabular-nums;font-weight:800;color:#ffe072;display:inl
 .claimed .gift{opacity:.67}
 @media(hover:hover){.tile:hover{border-color:#fff}.brand:hover,.cta:hover,#rules:hover{filter:brightness(1.13)}}
 dialog{background:#122454;border:1px solid #789bdd;border-radius:24px;padding:0;color:white;width:min(420px,92%);max-height:92dvh;box-shadow:0 24px 70px #02061b90;overscroll-behavior:contain;overflow-anchor:none}
-/* Keep the mission centered when expanding the joker makes the dialog scroll. */
-dialog{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#819acf transparent;scrollbar-gutter:stable both-edges}
+/* Keep the banner full bleed and the content centered even when the picker scrolls. */
+dialog{overflow-y:auto;scrollbar-width:none}
+dialog::-webkit-scrollbar{display:none}
+@media(forced-colors:active){
+ dialog{scrollbar-width:auto}
+ dialog::-webkit-scrollbar{display:block}
+}
 dialog::backdrop{background:#02081dcc;backdrop-filter:blur(4px)}
 html{scrollbar-gutter:stable}
 html:has(dialog[open]){overflow:hidden}
 @supports not (scrollbar-gutter:stable){
  html:has(dialog[open]){overflow-y:scroll}
- dialog{overflow-y:scroll}
 }
 #info{position:relative;overflow:clip}
 .close{position:absolute;right:11px;top:11px;width:36px;height:36px;font:26px/1 Inter,sans-serif;background:#06112eaa;border-radius:50%;z-index:2}

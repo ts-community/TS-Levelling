@@ -1,5 +1,5 @@
 // Edita aquí y reinicia el bot. Conserva el orden y las misiones ya publicadas.
-// Tipos: mensajes, canales, felicitacion, reacciones, nova, counting, pokemon, ahorro, saldo, regalos.
+// Tipos: mensajes, canales, felicitacion, proposito, reacciones, nova, counting, pokemon, ahorro, saldo, regalos.
 // «tambien» añade un segundo objetivo obligatorio. «regalos» cuenta canjes anteriores.
 // Usa foto: false para omitir el cartel del aviso. Se genera al publicar.
 // Festivos con icono propio. El resto usa rareza: verde, azul, morado, rojo, oro.
@@ -28,9 +28,9 @@ module.exports = {
         { titulo: 'Nochevieja', icono: 'reloj', tipo: 'felicitacion', objetivo: 1, monedas: 45000,
             objeto: { nombre: 'Mensaje Navideño Destacado' } },
         { titulo: 'Año Nuevo', icono: 'fuegos', tipo: 'regalos', objetivo: 5,
-            tambien: { tipo: 'nova', objetivo: 1 }, monedas: 45000, xp: 2027,
+            tambien: { tipo: 'proposito', objetivo: 1 }, monedas: 45000, xp: 2027,
             objeto: { nombre: 'Emoji Navideño' } },
-        { titulo: 'Caza Pokémon', rareza: 'morado', tipo: 'pokemon', objetivo: 3, monedas: 25000 },
+        { titulo: 'Caza pokemons', rareza: 'morado', tipo: 'pokemon', objetivo: 3, monedas: 25000 },
         { titulo: 'Buenos deseos', rareza: 'verde', tipo: 'reacciones', emoji: '❤️', objetivo: 10, monedas: 10000 },
         { titulo: 'Gran ahorrador', rareza: 'oro', tipo: 'ahorro', objetivo: 100000, monedas: 35000 },
         { titulo: 'Cabalgata', icono: 'estrella', tipo: 'counting', objetivo: 15,
