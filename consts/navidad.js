@@ -10,7 +10,7 @@ module.exports = {
     activo: true,
     avisos: true,
     canal: '1585375388778102904',
-    hora: '19:00', // Madrid
+    hora: '18:00', // Madrid
     cierre: '2027-01-06T23:59:00+01:00',
     compensacion: { elfo: 10000, distintivo: 10000 },
     // ahorro mide el aumento neto desde el primer saldo comprobado de cada misión.
