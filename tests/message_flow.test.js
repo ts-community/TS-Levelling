@@ -116,7 +116,7 @@ function makeTools(db, { banRoleId, multiplier } = {}) {
                 await db.create({ _id: serverId })
                 return makeTools(db, { banRoleId, multiplier }).fetchSettings(userId, serverId)
             }
-            const data = { _id: server._id, settings: server.settings, users: {} }
+            const data = { _id: server._id, settings: server.settings, info: server.info, users: {} }
             if (userId && server.users && server.users[userId] !== undefined) {
                 data.users[userId] = server.users[userId]
             }
@@ -245,7 +245,7 @@ test("message flow: messages outside minigame threads do not grant it", async ()
     assert.equal(h.db.doc.users.u1.records?.["minigame_participation:1"], undefined)
 })
 
-test("message flow: maintenance receives the full server document", async () => {
+test("message flow: maintenance receives period markers and the current user", async () => {
     const h = makeHarness({
         users: {
             u1: { xp: 10, cooldown: 0 },
@@ -257,9 +257,8 @@ test("message flow: maintenance receives the full server document", async () => 
     await h.run()
     assert.equal(h.maintenanceCalls.length, 1)
     const known = h.maintenanceCalls[0].knownServer
-    // must be the whole document (all users + info), not a projection:
-    // otherwise maintenance can't compare periods or snapshot the month
-    assert.deepEqual(Object.keys(known.users).sort(), ["u1", "u2", "u3"])
+    // Maintenance revalidates the full document itself if a rollover is needed.
+    assert.deepEqual(Object.keys(known.users), ["u1"])
     assert.equal(known.info.monthlyMessagesPeriod, "2026-09")
 })
 
@@ -379,7 +378,7 @@ test("withAuthorLock releases after failure", async () => {
     assert.equal(ok, "fine")
 })
 
-test('calendar tracks Nova mentions and replies even after the permanent record was earned', async () => {
+test('XP skips Nova lookups and duplicate calendar events after the permanent record was earned', async () => {
     const ia = require('../config/records').CHANNELS.iaBotId
     for (const mention of [true, false]) {
         const h = makeHarness({ users: { u1: { xp: 0, cooldown: NOW + 1000, records: { 'talk_to:1': true } } } })
@@ -389,10 +388,64 @@ test('calendar tracks Nova mentions and replies even after the permanent record 
         if (mention) h.message.mentions = { users: new Map([[ia, { id: ia }]]) }
         else {
             h.message.reference = { messageId: 'ref' }
-            h.message.channel.messages = { fetch: async () => ({ author: { id: ia } }) }
+            h.message.channel.messages = { fetch: async () => { throw Error('unnecessary lookup') } }
         }
         await h.run()
-        assert.deepEqual(events, ['nova'])
+        assert.deepEqual(events, [])
         assert.equal(h.db.doc.users.u1.xp, 0)
+    }
+})
+
+test('current periods reuse the settings snapshot without loading all members', async () => {
+    const h = makeHarness({ users: { u1: { xp: 0, cooldown: NOW + 100000 } } })
+    let reads = 0
+    const fetch = h.db.fetch
+    h.db.fetch = (...args) => { reads++; return fetch(...args) }
+    h.client.monthlyMaintenance = async () => ({ dailyReset: false, monthlyReset: false })
+    await h.run()
+    assert.equal(reads, 1)
+    assert.equal(h.db.doc.users.u1.xp, 0)
+    assert.equal(h.db.doc.users.u1.messages, 1)
+})
+
+test('Nova reply checks share one Discord request, including in-flight requests', async () => {
+    const tracker = require('../classes/RecordTracker')
+    const ia = require('../config/records').CHANNELS.iaBotId
+    let calls = 0, release
+    const gate = new Promise(resolve => { release = resolve })
+    const message = { author: { bot: false }, reference: { messageId: 'ref' }, channel: { messages: {
+        fetch: async () => { calls++; await gate; return { author: { id: ia } } },
+    } } }
+    const a = tracker.resolveTalkToIA(message, ia)
+    const b = tracker.resolveTalkToIA(message, ia)
+    release()
+    assert.deepEqual(await Promise.all([a, b]), [true, true])
+    assert.equal(calls, 1)
+    assert.equal(await tracker.resolveTalkToIA(message, ia), true)
+    assert.equal(calls, 1)
+})
+
+test('slow record notifications do not hold the author XP lock', async () => {
+    const tracker = require('../classes/RecordTracker')
+    const ia = require('../config/records').CHANNELS.iaBotId
+    const grant = tracker.grantRecord, send = tracker.sendBatchedUnlocks
+    let release, started = false, done = false, run
+    const gate = new Promise(resolve => { release = resolve })
+    try {
+        tracker.grantRecord = async () => ({ recordId: 'talk_to' })
+        tracker.sendBatchedUnlocks = async () => { started = true; await gate }
+        const h = makeHarness()
+        h.message.mentions = { users: new Map([[ia, { id: ia }]]) }
+        run = h.run().then(() => { done = true })
+        await flush()
+        await flush()
+        assert.equal(started, true)
+        assert.equal(done, true)
+        assert.equal(h.db.doc.users.u1.xp, 100)
+    } finally {
+        release()
+        if (run) await run
+        tracker.grantRecord = grant
+        tracker.sendBatchedUnlocks = send
     }
 })

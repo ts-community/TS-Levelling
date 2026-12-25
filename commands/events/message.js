@@ -57,9 +57,12 @@ async runInner(client, message, tools) {
 
     // pass the full server document so monthly maintenance can compare
     // periods and snapshot all users without extra reads or spurious writes
-    const fullServer = await client.db.fetch(message.guild.id).exec()
-    await client.monthlyMaintenance(message.guild, fullServer)
-    db = await tools.fetchSettings(author, message.guild.id)
+    const maintenance = await client.monthlyMaintenance(message.guild, db)
+    // The projected snapshot already contains settings, info and this user.
+    // Refresh only when maintenance changed periods or could not confirm them.
+    if (!maintenance || maintenance.dailyReset || maintenance.monthlyReset || maintenance.skipped) {
+        db = await tools.fetchSettings(author, message.guild.id)
+    }
 
     let settings = db.settings
 
@@ -202,16 +205,9 @@ async runInner(client, message, tools) {
 
         const talkRecord = byId.talk_to
         const talkUnlocked = talkRecord && unlocked.has(`talk_to:${talkRecord.tiers[0].threshold}`)
-        if (talkRecord && (!talkUnlocked || client.christmasNovaActive?.(message))) {
+        if (talkRecord && !talkUnlocked) {
             const iaBotId = tracker.getRecordIds().iaBotId || talkRecord.mechanic?.userId
-            let isTalk = tracker.didTalkToIA(message, iaBotId)
-            if (!isTalk && message.reference?.messageId) {
-                try {
-                    const ref = await message.channel.messages.fetch(message.reference.messageId).catch(() => null)
-                    if (ref && String(ref.author?.id) === String(iaBotId)) isTalk = true
-                } catch {}
-            }
-            if (isTalk) calendarEvent('nova')
+            const isTalk = await tracker.resolveTalkToIA(message, iaBotId).catch(() => false)
             if (isTalk && !talkUnlocked) {
                 unlocked.add(`talk_to:${talkRecord.tiers[0].threshold}`)
                 const unlockInfo = await tracker.grantRecord(client, message.guild, message.guild.id, author, "talk_to", talkRecord.tiers[0].threshold)
@@ -268,7 +264,9 @@ async runInner(client, message, tools) {
                     avatarUrl = message.member.displayAvatarURL({ format: "png", dynamic: true })
                 }
             } catch {}
-            await tracker.sendBatchedUnlocks({ client, userId: author, avatarUrl, unlocks: pendingUnlocks })
+            // Discord delivery must not hold the XP lock for this author.
+            void tracker.sendBatchedUnlocks({ client, userId: author, avatarUrl, unlocks: pendingUnlocks })
+                .catch(error => console.warn('Could not send record unlocks:', error.message))
         } catch {}
     }
 
@@ -318,6 +316,11 @@ async runInner(client, message, tools) {
 
     const awardedXP = Math.round(xpGained)
     userData.xp = oldXP + awardedXP
+    // Load the full ranking only for a level announcement or a Pro overtake.
+    const levelForRanking = tools.getLevel(userData.xp, settings)
+    const needsRanking = settings.levelUp?.enabled &&
+        (tools.getLevel(oldXP, settings) !== levelForRanking || isProRank(message.member, levelForRanking, settings))
+    const fullServer = needsRanking ? await client.db.fetch(message.guild.id).exec() : null
     
     // set xp cooldown
     if (settings.gain.time > 0) userData.cooldown = Date.now() + (settings.gain.time * 1000)

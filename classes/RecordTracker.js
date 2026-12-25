@@ -17,6 +17,8 @@ const XP_EMOJI = "<:XP:1467192533812645939>"
 // El job programado recorre a todos igualmente; esto solo evita castigar la
 // API de UnbelievaBoat en cada mensaje.
 const COIN_SYNC_INTERVAL_MS = 10 * 60 * 1000
+const pendingCoinSyncs = new WeakMap()
+const talkChecks = new WeakMap()
 
 // IDs canónicos en config/records.js (CHANNELS). Se acepta el antiguo
 // config.json.records como fallback por si alguien no ha migrado.
@@ -29,15 +31,17 @@ function getRecordIds() {
     }
 }
 
-function getMadridParts(date = new Date()) {
-    const parts = new Intl.DateTimeFormat("en", {
+const madridFormatter = new Intl.DateTimeFormat("en", {
         timeZone: "Europe/Madrid",
         hourCycle: "h23",
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
-    }).formatToParts(date)
+    })
+
+function getMadridParts(date = new Date()) {
+    const parts = madridFormatter.formatToParts(date)
     return Object.fromEntries(parts.map(p => [p.type, p.value]))
 }
 
@@ -210,6 +214,27 @@ function didTalkToIA(message, iaBotId) {
         if (refAuthor && String(refAuthor) === String(iaBotId)) return true
     } catch {}
     return false
+}
+
+// Share one reply lookup between the calendar listener and permanent records.
+function resolveTalkToIA(message, iaBotId) {
+    let checks = talkChecks.get(message)
+    if (!checks) talkChecks.set(message, checks = new Map())
+    const id = String(iaBotId || '')
+    if (checks.has(id)) return checks.get(id)
+    const check = (async () => {
+        if (didTalkToIA(message, iaBotId)) return true
+        if (!id || message.author?.bot) return false
+        if (new RegExp('<@!?' + id + '>').test(message.content || '')) return true
+        const reference = message.reference?.messageId
+        if (!reference) return false
+        const cached = message.channel?.messages?.cache?.get(reference)
+        const ref = cached || await message.channel?.messages?.fetch?.(reference)
+        return String(ref?.author?.id) === id
+    })()
+    checks.set(id, check)
+    void check.catch(() => checks.delete(id))
+    return check
 }
 
 // Extrae el ID del mensaje original de un post del starboard.
@@ -562,14 +587,27 @@ function planUserReset(userId, userData, keepProgress = false) {
 // (coinsSyncAt). Devuelve los unlocks nuevos (array, puede ir vacío).
 // Silencioso si la economía no está conectada, si aún no toca refrescar
 // (salvo force) o si la API falla.
-async function syncUserCoins({ client, guild, guildId, userId, userData, force = false, fetchImpl } = {}) {
+async function syncUserCoins(options = {}) {
+    const { client, guild, guildId, userId } = options
+    if (!client || !userId) return []
+    let pending = pendingCoinSyncs.get(client)
+    if (!pending) pendingCoinSyncs.set(client, pending = new Set())
+    const key = String(guild?.id || guildId || '') + ':' + userId
+    // The first caller owns any unlock notifications. Followers must not send them twice.
+    if (pending.has(key)) return []
+    pending.add(key)
+    try { return await runCoinSync(options) }
+    finally { pending.delete(key) }
+}
+
+async function runCoinSync({ client, guild, guildId, userId, userData, force = false, fetchImpl } = {}) {
     try {
         if (!Drops.boatEnabled()) return []
         const resolvedGuildId = String(guild?.id || guildId || "")
         if (!resolvedGuildId || !userId) return []
         if (!force && !shouldSyncCoins(userData)) return []
 
-        const snapshot = await client.db.fetch(resolvedGuildId).exec().catch(() => null)
+        const snapshot = await client.db.fetch(resolvedGuildId, [`users.${userId}`]).exec().catch(() => null)
         const current = snapshot?.users?.[String(userId)] || userData || {}
         if (!force && !shouldSyncCoins(current)) return []
 
@@ -731,6 +769,7 @@ module.exports = {
     parsePoketwoCatch,
     isPoketwoCatchMessage,
     didTalkToIA,
+    resolveTalkToIA,
     parseStarboardMessageId,
     isValidRecordReaction,
     isValidReceivedReaction,

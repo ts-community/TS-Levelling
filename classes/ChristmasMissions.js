@@ -108,18 +108,7 @@ function listen(client, cfg) {
         if (cfg.enabled && cfg.days.some(d => open(d, base.at) && d.tasks.some(t => t.type === 'nova'))) {
             // Independent of XP settings, cooldowns, author locks and permanent records.
             novaWrite = (async () => {
-                const ia = String(CHANNELS.iaBotId)
-                let talking = msg.mentions?.users?.has?.(ia) ||
-                    new RegExp('<@!?' + ia + '>').test(msg.content || '')
-                if (!talking && msg.reference?.messageId) {
-                    const cached = msg.channel?.messages?.cache?.get(msg.reference.messageId)
-                    let author = msg._referencedAuthorId || cached?.author?.id
-                    if (!author) {
-                        const ref = await msg.channel?.messages?.fetch?.(msg.reference.messageId)
-                        author = ref?.author?.id
-                    }
-                    talking = String(author) === ia
-                }
+                const talking = await require('./RecordTracker').resolveTalkToIA(msg, CHANNELS.iaBotId)
                 if (talking) await track(client, cfg, { ...base, type: 'nova', id: msg.id })
             })().catch(e => console.error('[navidad] Nova', e.message))
             const writes = pending.get(base.user) || new Set()

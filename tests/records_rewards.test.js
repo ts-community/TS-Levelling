@@ -372,3 +372,31 @@ test("syncUserCoins guarda el máximo y concede economy_earnings sin bajar nunca
         delete process.env.UNBELIEVABOAT_TOKEN
     }
 })
+
+test('concurrent coin syncs make one request and release their lock after failure', async () => {
+    const oldToken = process.env.UNBELIEVABOAT_TOKEN
+    process.env.UNBELIEVABOAT_TOKEN = 'test-token'
+    try {
+        const doc = { _id: 'g1', users: { u1: { xp: 0 } }, settings: testSettings() }
+        const client = fakeClient(doc)
+        let calls = 0, release
+        const gate = new Promise(resolve => { release = resolve })
+        const options = { client, guildId: 'g1', userId: 'u1', force: true, fetchImpl: async () => {
+            calls++; await gate; throw Error('unavailable')
+        } }
+        const first = tracker.syncUserCoins(options)
+        const following = await tracker.syncUserCoins(options)
+        assert.deepEqual(following, [])
+        release()
+        await first
+        assert.equal(calls, 1)
+        await tracker.syncUserCoins({ ...options, fetchImpl: async () => {
+            calls++; return { ok: true, json: async () => ({ cash: 25, bank: 0 }) }
+        } })
+        assert.equal(calls, 2)
+        assert.equal(doc.users.u1.coins, 25)
+    } finally {
+        if (oldToken === undefined) delete process.env.UNBELIEVABOAT_TOKEN
+        else process.env.UNBELIEVABOAT_TOKEN = oldToken
+    }
+})
