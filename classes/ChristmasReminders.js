@@ -2,7 +2,6 @@ const { poster, render } = require('./ChristmasPoster')
 const Calendar = require('./ChristmasCalendar')
 const { STAFF_ROLE_IDS } = require('../config/staff')
 const M = require('./ChristmasMissions')
-const { CHANNELS } = require('../config/records')
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ContainerBuilder,
     TextDisplayBuilder, SeparatorBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js')
 
@@ -14,17 +13,6 @@ function buttons(day) {
 
 function description(t) {
     return t.label + (t.channel ? ` - <#${t.channel}>` : '')
-}
-
-function guidance(task) {
-    const channel = `<#${task.channel}>`
-    switch (task.type) {
-        case 'nova': return `Habla con <@${CHANNELS.iaBotId}> en ${channel}.`
-        case 'counting': return `Continúa la cuenta en ${channel}.`
-        case 'pokemon': return `Captura ${task.goal === 1 ? 'un pokemon' : 'pokemons'} en ${channel}.`
-        case 'saldo': return `Consulta tu saldo en ${channel}.`
-        default: return ''
-    }
 }
 
 async function message(day, draw = render) {
@@ -42,9 +30,7 @@ async function message(day, draw = render) {
             console.error('[navidad] Cartel del día', day.id, error.message)
         }
     }
-    const hints = day.tasks.filter(t => t.channel).map(guidance).filter(Boolean)
-    const header = new TextDisplayBuilder().setContent(
-        [`## 📅 Calendario Navideño - ${day.date}`, ...hints].join('\n'))
+    const header = new TextDisplayBuilder().setContent(`## 📅 Calendario Navideño - ${day.date}`)
     panel.addTextDisplayComponents(header)
     panel.addSeparatorComponents(new SeparatorBuilder().setDivider(true))
     if (files.length) {

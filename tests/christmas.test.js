@@ -99,7 +99,39 @@ test('las capturas distinguen singular y plural en el cartel y el aviso', async 
         const day = { ...cfg.days[9], tasks: [M.objective({ tipo: 'pokemon', objetivo })] }
         assert.ok(R.poster(day).alt.includes('Captura ' + label + ' en #pokétwo'))
         const msg = await R.message({ ...day, photo: false })
-        assert.ok(msg.components.at(-1).toJSON().components[0].content.includes(objetivo === 1 ? 'un pokemon en' : 'pokemons en'))
+        assert.ok(msg.components.at(-1).toJSON().components[2].content.includes('Captura ' + label))
+    }
+})
+
+test('Nova se cuenta directamente sin ejecutar XP y la lectura espera las respuestas pendientes', async () => {
+    const ia = require('../config/records').CHANNELS.iaBotId
+    for (const kind of ['mention', 'cached', 'fetch', 'other', 'before']) {
+        const client = new EventEmitter()
+        const writes = []
+        let release
+        const gate = new Promise(resolve => { release = resolve })
+        client.db = { model: { db: { collection: () => ({
+            updateOne: async (filter, update) => { writes.push(filter._id) },
+            find: () => ({ toArray: async () => [] }),
+        }) } } }
+        M.listen(client, { ...cfg, days: [nova] })
+        const [say] = client.listeners('messageCreate')
+        const msg = { id: 'm', guild: { id: C.guild }, author: { id: user },
+            content: 'hola', createdTimestamp: nova.open,
+            channel: { messages: { fetch: async () => { await gate; return { author: { id: kind === 'other' ? other : ia } } } } } }
+        if (kind === 'mention') msg.mentions = { users: new Map([[ia, { id: ia }]]) }
+        else msg.reference = { messageId: 'ref' }
+        if (kind === 'cached') msg.channel.messages.cache = new Map([['ref', { author: { id: ia } }]])
+        if (kind === 'before') msg.createdTimestamp--
+        const write = say(msg)
+        let readDone = false
+        const reading = M.progress(client, [nova], user).then(() => { readDone = true })
+        await new Promise(resolve => setImmediate(resolve))
+        if (['fetch', 'other'].includes(kind)) assert.equal(readDone, false)
+        release()
+        await Promise.all([write, reading])
+        assert.equal(writes.includes(M.key(nova, 'nova', user)), !['other', 'before'].includes(kind))
+        assert.equal(readDone, true)
     }
 })
 
@@ -533,12 +565,9 @@ test('avisos con saludo fuera del panel, color del día y accesos al canal corre
         const heading = panel.components[0]
         assert.equal(heading.type, 10)
         const text = heading.content
-        assert.ok(text.includes(`<#${channel}>`))
+        assert.equal(text, `## 📅 Calendario Navideño - ${day.date}`)
         assert.doesNotMatch(text, /Participa en/)
         assert.deepEqual(msg.allowedMentions.parse, [])
-        if (day === nova) {
-            assert.ok(text.includes(`<@${CHANNELS.iaBotId}>`))
-        }
     }
 })
 

@@ -2,6 +2,7 @@ const { CHANNELS } = require('../config/records')
 const Drops = require('./Drops')
 const guild = Drops.MAIN_GUILD_ID
 const store = client => client.db.model.db.collection('christmas_2026')
+const novaWrites = new WeakMap()
 const fmt = n => Number(n).toLocaleString('es-ES', { useGrouping: true })
 const labels = {
     regalos: n => n === 1 ? 'Reclama un regalo de un día anterior' : `Reclama ${n} regalos de días anteriores`,
@@ -63,6 +64,8 @@ async function track(client, cfg, event) {
 }
 
 async function progress(client, days, user) {
+    // A reply may still be resolving its author when the user opens the mission.
+    await Promise.all(novaWrites.get(client)?.get(user) || [])
     const keys = days.flatMap(d => d.tasks.map(t => key(d, t.type, user)))
     const rows = user ? await store(client).find({ _id: { $in: keys } }).toArray() : []
     const records = new Map(rows.map(r => [r._id, r]))
@@ -95,15 +98,44 @@ async function refresh(client, cfg, user, now, read = Drops.getBoatBalance) {
 
 function listen(client, cfg) {
     const save = event => track(client, cfg, event).catch(e => console.error('[navidad] Progreso', e.message))
+    const pending = new Map()
+    novaWrites.set(client, pending)
     client.on('christmasRecord', save)
     client.on('messageCreate', msg => {
         if (msg.guild?.id !== guild || msg.system || msg.author.bot || msg.webhookId || /^[,./!]/.test(msg.content?.trim())) return
         const base = { guild: msg.guild.id, user: msg.author.id, at: msg.createdTimestamp }
+        let novaWrite
+        if (cfg.enabled && cfg.days.some(d => open(d, base.at) && d.tasks.some(t => t.type === 'nova'))) {
+            // Independent of XP settings, cooldowns, author locks and permanent records.
+            novaWrite = (async () => {
+                const ia = String(CHANNELS.iaBotId)
+                let talking = msg.mentions?.users?.has?.(ia) ||
+                    new RegExp('<@!?' + ia + '>').test(msg.content || '')
+                if (!talking && msg.reference?.messageId) {
+                    const cached = msg.channel?.messages?.cache?.get(msg.reference.messageId)
+                    let author = msg._referencedAuthorId || cached?.author?.id
+                    if (!author) {
+                        const ref = await msg.channel?.messages?.fetch?.(msg.reference.messageId)
+                        author = ref?.author?.id
+                    }
+                    talking = String(author) === ia
+                }
+                if (talking) await track(client, cfg, { ...base, type: 'nova', id: msg.id })
+            })().catch(e => console.error('[navidad] Nova', e.message))
+            const writes = pending.get(base.user) || new Set()
+            pending.set(base.user, writes)
+            writes.add(novaWrite)
+            void novaWrite.then(() => {
+                writes.delete(novaWrite)
+                if (!writes.size) pending.delete(base.user)
+            })
+        }
         const text = (msg.content || '').normalize('NFC').trim()
         const greeting = /(?:^|[^\p{L}\p{N}])feliz\s+año\s+nuevo(?![\p{L}\p{N}])/iu.test(text)
         // A copied prompt or punctuation alone is not a resolution. Store only the message ID.
         const resolution = /^en\s+2027\s*,?\s+quiero\b[\s\S]*\p{L}/iu.test(text)
         return Promise.all([
+            novaWrite,
             greeting && save({ ...base, type: 'felicitacion', id: msg.id }),
             resolution && save({ ...base, type: 'proposito', id: msg.id }),
             save({ ...base, type: 'mensajes', id: msg.id }),
