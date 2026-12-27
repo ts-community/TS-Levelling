@@ -21,7 +21,7 @@ async function requestStaffVote(action, body, request = fetch, env = process.env
     )
     const result = await response.json()
     if (!response.ok) {
-        throw new Error(result?.error || `La API de votación respondió ${response.status}.`)
+        throw Object.assign(new Error(result?.error || `La API de votación respondió ${response.status}.`), { status: response.status })
     }
     return result
 }

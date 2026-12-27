@@ -8,6 +8,7 @@ const mongoose = require("mongoose")
 const Tools = require("./classes/Tools.js")
 const Model = require("./classes/DatabaseModel.js")
 const MonthlyTop = require("./classes/MonthlyTop.js")
+const MonthlyClose = require("./classes/MonthlyClose.js")
 
 // automatic files: these handle discorad status and version number, manage them with the dev commands
 const autoPath = "./json/auto/"
@@ -265,12 +266,43 @@ async function ensureMonthlyStaffVote() {
     }
 }
 
-function getMonthlySnapshot(server, members, period) {
-    return MonthlyTop.buildMonthlySnapshot(server, members, period,
-        (xp, settings) => client.globalTools.getLevel(xp, settings))
+const monthlyCloseDeps = {
+    getLevel: (xp, settings) => client.globalTools.getLevel(xp, settings),
+    // El premio requiere roles actuales, no un escaneo de hace seis horas.
+    getMembers: async guild => {
+        const members = await fetchMembersForMaintenance(guild, { force: true })
+        return members && getMemberScanStatus(guild.id).complete ? members : null
+    },
+    reward: rewardMonthlyTop,
 }
 
-const monthlyMaintenanceLocks = new Set()
+async function rewardMonthlyTop(guild, monthlyTop, period) {
+    try {
+        const roles = await MonthlyTop.assignTopRoles(guild, monthlyTop, period)
+        if (roles.error) console.warn(`Could not assign monthly top roles for ${guild.id}: ${roles.error}`)
+
+        const rewards = await MonthlyTop.giveMonthlyCoins(client, guild, monthlyTop, period)
+        if (rewards.error) console.warn(`Could not give monthly coins for ${guild.id}: ${rewards.error}`)
+
+        const sent = await MonthlyTop.sendMonthlyTop(client, guild, monthlyTop, period, { rewards: rewards.rewards })
+        if (!sent.public) console.warn(`Monthly top for ${guild.id} (${period}) could not be sent to the public channel`)
+        if (!sent.admin) console.warn(`Monthly top for ${guild.id} (${period}) could not be sent to the admin channel`)
+    } catch (e) {
+        console.warn(`Could not send monthly top for ${guild.id}:`, e.message)
+    }
+}
+
+// Los cierres pendientes se reintentan cada 10 minutos, no en cada mensaje.
+const monthlyCloseRetryInterval = 10 * 60 * 1000
+async function finishMonthlyCloses() {
+    for (const guild of client.guilds.cache.values()) {
+        await MonthlyClose.finish(client, guild, monthlyCloseDeps).catch(error => {
+            console.warn(`Could not finish monthly close for ${guild.id}:`, error.message)
+        })
+    }
+}
+
+const monthlyMaintenanceRuns = new Map()
 // Mantenimiento de periodos (diario + mensual, hora española).
 // Reset LÓGICO: no se pone a 0 a todos los usuarios (caro y con carreras).
 // Solo se avanza el marcador global de periodo; cada lectura trata como 0
@@ -278,123 +310,74 @@ const monthlyMaintenanceLocks = new Set()
 // write autocura su propio marcador (dailyPeriod/monthlyPeriod en message.js
 // y grantRecord). Así el reset es exacto vía scheduler y barato.
 async function processMonthlyMessages(guild, knownServer, knownMembers) {
-    if (monthlyMaintenanceLocks.has(guild.id)) return { dailyReset: false, monthlyReset: false, skipped: true }
-    monthlyMaintenanceLocks.add(guild.id)
+    const currentPeriod = getMadridMonth()
+    const currentDay = recordTracker.getMadridDay(new Date())
 
-    try {
-        const currentPeriod = getMadridMonth()
-        const currentDay = recordTracker.getMadridDay(new Date())
-
-        // Fast path sin lecturas extra: el snapshot que trae message.js/top
-        // ya dice que todo está al día.
-        if (knownServer?.info?.dailyMessagesPeriod === currentDay &&
-            knownServer?.info?.monthlyMessagesPeriod === currentPeriod) {
-            return { dailyReset: false, monthlyReset: false }
-        }
-
-        // El snapshot puede venir viejo (dos mensajes seguidos en el cambio
-        // de día/mes): revalidar con lectura fresca antes de flipear para no
-        // hacer doble reset ni comerse el +1 del primero.
-        const server = await client.db.fetch(guild.id).exec()
-        if (!server) return { dailyReset: false, monthlyReset: false }
-        await maybeStartStaffVote(guild, server, knownMembers).catch(error => {
-            console.warn(`Could not start monthly staff vote for ${guild.id}:`, error.message)
-        })
-        let dailyReset = false
-        let monthlyReset = false
-
-        // Flip diario ligero: solo el marcador global, sin mass-zero.
-        try {
-            if (server.info?.dailyMessagesPeriod !== currentDay) {
-                await client.db.update(guild.id, {
-                    $set: { "info.dailyMessagesPeriod": currentDay }
-                }).exec()
-                dailyReset = true
-            }
-        } catch (e) {
-            console.warn(`Could not flip daily period for ${guild.id}:`, e.message)
-        }
-
-        const previousPeriod = server.info?.monthlyMessagesPeriod
-        if (previousPeriod === currentPeriod) return { dailyReset, monthlyReset }
-
-        if (!previousPeriod) {
-            await client.db.update(guild.id, {
-                $set: { "info.monthlyMessagesPeriod": currentPeriod }
-            }).exec()
-            return { dailyReset, monthlyReset }
-        }
-
-        // Snapshot del mes que acaba (valores guardados = mes anterior, aún
-        // sin flipear: son los correctos para el top).
-        // El premio requiere roles actuales, no un escaneo de hace seis horas.
-        const members = await fetchMembersForMaintenance(guild, { force: true })
-        if (!members || !getMemberScanStatus(guild.id).complete) return { dailyReset, monthlyReset }
-        const monthlyTop = getMonthlySnapshot(server, members, previousPeriod)
-
-        if (guild.id === MonthlyTop.MAIN_GUILD_ID) {
-            const staffVote = await MonthlyTop.resolveStaffVote(client, guild, server, previousPeriod)
-            if (staffVote?.error) {
-                console.warn(`Could not resolve monthly staff vote for ${guild.id}: ${staffVote.error}`)
-                return { dailyReset, monthlyReset, error: staffVote.error }
-            }
-            if (!staffVote) {
-                const error = `No monthly staff vote found for ${previousPeriod} in ${guild.id}`
-                console.warn(error)
-                return { dailyReset, monthlyReset, error }
-            }
-            if (staffVote?.winnerId) {
-                const winnerData = server.users?.[staffVote.winnerId] || {}
-                monthlyTop.staff = [MonthlyTop.buildStaffWinnerEntry(
-                    server,
-                    previousPeriod,
-                    staffVote.winnerId,
-                    client.globalTools.getLevel(winnerData.xp || 0, server.settings),
-                )]
-                monthlyTop.staffVote = {
-                    winnerId: staffVote.winnerId,
-                    winnerLabel: staffVote.winnerLabel,
-                    votes: staffVote.winnerVotes,
-                    tieBreak: staffVote.tieBreak === true,
-                    totalVotes: (staffVote.results || []).reduce((sum, item) => sum + (Number(item.votes) || 0), 0),
-                }
-            } else {
-                monthlyTop.staff = []
-            }
-        } else {
-            monthlyTop.staff = []
-        }
-
-        // El reset NO depende del log: se guarda siempre y el anuncio es
-        // best-effort (antes, si fallaba un destino, el mes no reseteaba
-        // nunca y se acumulaba).
-        await client.db.update(guild.id, {
-            $set: {
-                "info.monthlyMessagesPeriod": currentPeriod,
-                "info.monthlyTop": { period: previousPeriod, ...monthlyTop }
-            }
-        }).exec()
-        monthlyReset = true
-
-        if (guild.id === MonthlyTop.MAIN_GUILD_ID) {
-            try {
-                const roles = await MonthlyTop.assignTopRoles(guild, monthlyTop, previousPeriod)
-                if (roles.error) console.warn(`Could not assign monthly top roles for ${guild.id}: ${roles.error}`)
-
-                const rewards = await MonthlyTop.giveMonthlyCoins(client, guild, monthlyTop, previousPeriod)
-                if (rewards.error) console.warn(`Could not give monthly coins for ${guild.id}: ${rewards.error}`)
-
-                const sent = await MonthlyTop.sendMonthlyTop(client, guild, monthlyTop, previousPeriod, { rewards: rewards.rewards })
-                if (!sent.public) console.warn(`Monthly top for ${guild.id} (${previousPeriod}) could not be sent to the public channel`)
-                if (!sent.admin) console.warn(`Monthly top for ${guild.id} (${previousPeriod}) could not be sent to the admin channel`)
-            } catch (e) {
-                console.warn(`Could not send monthly top for ${guild.id}:`, e.message)
-            }
-        }
-        return { dailyReset, monthlyReset }
-    } finally {
-        monthlyMaintenanceLocks.delete(guild.id)
+    // Fast path sin lecturas extra: el snapshot que trae message.js/top
+    // ya dice que todo está al día.
+    if (knownServer?.info?.dailyMessagesPeriod === currentDay &&
+        knownServer?.info?.monthlyMessagesPeriod === currentPeriod) {
+        return { dailyReset: false, monthlyReset: false }
     }
+
+    // Si ya hay un cambio de periodo en marcha se espera a que guarde la copia
+    // del mes: contar antes un mensaje nuevo cambiaría el top que se cierra.
+    const running = monthlyMaintenanceRuns.get(guild.id)
+    if (running) {
+        await running.catch(() => {})
+        return { dailyReset: false, monthlyReset: false, skipped: true }
+    }
+    const run = rollPeriods(guild, currentPeriod, currentDay, knownMembers)
+    monthlyMaintenanceRuns.set(guild.id, run)
+    try {
+        return await run
+    } finally {
+        monthlyMaintenanceRuns.delete(guild.id)
+    }
+}
+
+async function rollPeriods(guild, currentPeriod, currentDay, knownMembers) {
+    // El snapshot puede venir viejo (dos mensajes seguidos en el cambio
+    // de día/mes): revalidar con lectura fresca antes de flipear para no
+    // hacer doble reset ni comerse el +1 del primero.
+    const server = await client.db.fetch(guild.id).exec()
+    if (!server) return { dailyReset: false, monthlyReset: false }
+    // Sin esperarla: abrir la votación escanea miembros y llama a la API.
+    maybeStartStaffVote(guild, server, knownMembers).catch(error => {
+        console.warn(`Could not start monthly staff vote for ${guild.id}:`, error.message)
+    })
+    let dailyReset = false
+    let monthlyReset = false
+
+    // Flip diario ligero: solo el marcador global, sin mass-zero.
+    try {
+        if (server.info?.dailyMessagesPeriod !== currentDay) {
+            await client.db.update(guild.id, {
+                $set: { "info.dailyMessagesPeriod": currentDay }
+            }).exec()
+            dailyReset = true
+        }
+    } catch (e) {
+        console.warn(`Could not flip daily period for ${guild.id}:`, e.message)
+    }
+
+    const previousPeriod = server.info?.monthlyMessagesPeriod
+    if (previousPeriod === currentPeriod) return { dailyReset, monthlyReset }
+
+    if (!previousPeriod) {
+        await client.db.update(guild.id, {
+            $set: { "info.monthlyMessagesPeriod": currentPeriod }
+        }).exec()
+        return { dailyReset, monthlyReset }
+    }
+
+    await MonthlyClose.freeze(client, guild.id, server, previousPeriod, currentPeriod)
+    monthlyReset = true
+    // Votación, roles, monedas y anuncio van aparte y con reintentos.
+    MonthlyClose.finish(client, guild, monthlyCloseDeps).catch(error => {
+        console.warn(`Could not finish monthly close for ${guild.id}:`, error.message)
+    })
+    return { dailyReset, monthlyReset }
 }
 
 client.monthlyMaintenance = processMonthlyMessages
@@ -580,6 +563,8 @@ client.on("clientReady", () => {
     scheduleMadridMonthlyRollover()
     scheduleMadridDailyRollover()
     ensureMonthlyStaffVote()
+    finishMonthlyCloses()
+    setInterval(finishMonthlyCloses, monthlyCloseRetryInterval)
     if (config.enableWebServer) require("./classes/ChristmasReminders").start(client)
 
     // run the web server
