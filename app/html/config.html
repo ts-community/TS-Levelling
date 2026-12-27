@@ -23,7 +23,7 @@
 
     <div class="topbar">
         <div class="topbarLeft">
-            <button id="sidebarToggle" class="hamburgerBtn" type="button">
+            <button id="sidebarToggle" class="hamburgerBtn" type="button" aria-label="Abrir o cerrar el menú">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
             </button>
             <a class="topbarBrand" href="/">
@@ -657,7 +657,7 @@
         </div>
         <div class="settingBreak"></div>
 
-        <div class="settingBox box ifrankenabled">
+        <div class="settingBox box iflbenabled">
             <h2>Forzar oculto</h2>
             <p class="details">Fuerza a que los usos de /top sean siempre ocultos (efímeros).<br></p>
             <label class="slider" style="margin-top: 5px">
@@ -957,7 +957,6 @@
     if (preloadedSettings) $('#loading').hide()
     ;(preloadedSettings ? Promise.resolve(preloadedSettings) : Fetch(`/api/settings`)).then(data => {
 
-        console.log(data)
 
         let db = data.settings
         serverName = data.guild.name
@@ -1580,7 +1579,7 @@
             if (val == -1) return
             $(`#${slider}`).prop("checked", true)
             $(`#${name}Config`).show()
-            $(`#${name}`).val("#" + val.toString(16)).trigger("input")
+            $(`#${name}`).val("#" + val.toString(16).padStart(6, "0")).trigger("input")
         }
 
         toggleEmbedColorDiv(db.rankCard.embedColor, "customEmbedColRank", "useCustomEmbedColRank")
