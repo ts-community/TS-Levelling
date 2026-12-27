@@ -461,6 +461,8 @@ async function resolveStaffVote(client, guild, server, period, api = StaffMonthl
     try {
         response = await api.closeMonthlyVote({ period })
     } catch (error) {
+        // La API no tiene esa votación: reintentar no la va a crear
+        if (error.status === 404) return null
         return { ...vote, error: error.message }
     }
     const results = Array.isArray(response?.results) ? response.results : []
@@ -503,7 +505,8 @@ async function resolveStaffVote(client, guild, server, period, api = StaffMonthl
             allowedMentions: { users: winner ? [String(winner.id)] : [] },
         })
     } catch (error) {
-        return { ...finalVote, error: `No se pudo responder al anuncio de apertura: ${error.message}` }
+        // El resultado ya es firme: que falle el aviso no puede parar los premios
+        console.warn(`Could not announce monthly staff vote for ${guild.id}:`, error.message)
     }
 
     await client.db.update(guild.id, {

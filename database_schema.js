@@ -139,6 +139,7 @@ const schema = {
     users: { type: Object }, // xp, monthlyXP, dailyXP, cooldown, hidden, records { "<recordId>:<threshold>": true }, + progreso: streak {current,max,lastDay}, reactionsSent, reactionsReceived, channels, countingSent, pokemonCaught, voiceJoined, voiceMinutes, coins, coinsMax + contadores: messages, monthlyMessages, dailyMessages, monthlyMessagesMax, dailyMessagesMax
     drops: { type: Object, default: {} }, // drops de XP reclamables por web: { "<CODE>": { name, amount, maxClaims, claims: [userIds], allow: [{id, name}] (reservas: si tiene gente, solo ellos reclaman), expiresAt, createdBy, createdAt } }
     incomeBackup: { type: Object, default: {} }, // respaldo de /income: { savedAt, savedBy, users: { "<userId>": { coins, roles: ["<roleId>"] } } }
+    monthlyClose: { type: Object, default: {} }, // meses pendientes de cerrar: { "AAAA-MM": { period, frozenAt, vote, users } } (ver classes/MonthlyClose.js)
     settings: settingsObj,
     info: {
         lastUpdate: { type: Number, default: 0 },
