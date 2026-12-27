@@ -14,6 +14,7 @@ const Discord = require('discord.js')
 const { REST } = require("@discordjs/rest")
 
 const Tools = require('./classes/Tools.js')
+const { resetXp } = require("./classes/ResetXp.js")
 const Model = require("./classes/DatabaseModel.js");
 const LevelUpEmbed = require('./classes/LevelUpEmbed.js')
 const LevelUpMessage = require("./classes/LevelUpMessage.js")
@@ -26,7 +27,6 @@ const { webRecords } = require("./classes/PublicRecords")
 const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
-const { resetXp } = require("./classes/ResetXp.js")
 
 module.exports = (client) => {
 
