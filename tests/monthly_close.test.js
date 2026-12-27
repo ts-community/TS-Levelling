@@ -40,12 +40,13 @@ test("si la votación falla, el mes avanza y al reintentar se premia a quien toc
     } }
     const guild = { id: guildId }
     const rewarded = []
+    const failures = [1]
     let vote = async () => ({ error: "API caída" })
     const deps = {
         getLevel: xp => xp / 1000,
         getMembers: async () => members,
         resolveStaffVote: (...args) => vote(...args),
-        reward: async (g, top, period) => { rewarded.push({ top, period }) },
+        reward: async (g, top, period, { first }) => { rewarded.push({ top, period, first }); return { failed: failures.shift() || 0 } },
     }
 
     await MonthlyClose.freeze(client, guildId, await get(), "2026-12", "2027-01")
@@ -64,7 +65,7 @@ test("si la votación falla, el mes avanza y al reintentar se premia a quien toc
     // Dos intentos a la vez solo premian una vez
     await Promise.all([MonthlyClose.finish(client, guild, deps), MonthlyClose.finish(client, guild, deps)])
     await MonthlyClose.finish(client, guild, deps)
-    assert.equal(rewarded.length, 1)
+    assert.deepEqual(rewarded.map(r => r.first), [true, false], "un pago rechazado se reintenta sin repetir el anuncio")
     assert.deepEqual(rewarded[0].top.members.map(m => [m.id, m.xp]), [["ana", 500], ["beto", 300]])
     assert.equal(rewarded[0].top.staff[0].id, "staff")
     const after = await get()

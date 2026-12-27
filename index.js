@@ -276,13 +276,17 @@ const monthlyCloseDeps = {
     reward: rewardMonthlyTop,
 }
 
-async function rewardMonthlyTop(guild, monthlyTop, period) {
+// Devuelve cuántos pagos se pueden reintentar.
+async function rewardMonthlyTop(guild, monthlyTop, period, { first, rewards: existing }) {
+    let failed = 0
     try {
         const roles = await MonthlyTop.assignTopRoles(guild, monthlyTop, period)
         if (roles.error) console.warn(`Could not assign monthly top roles for ${guild.id}: ${roles.error}`)
 
-        const rewards = await MonthlyTop.giveMonthlyCoins(client, guild, monthlyTop, period)
+        const rewards = await MonthlyTop.giveMonthlyCoins(client, guild, monthlyTop, period, existing)
         if (rewards.error) console.warn(`Could not give monthly coins for ${guild.id}: ${rewards.error}`)
+        failed = rewards.failed
+        if (!first) return { failed }
 
         const sent = await MonthlyTop.sendMonthlyTop(client, guild, monthlyTop, period, { rewards: rewards.rewards })
         if (!sent.public) console.warn(`Monthly top for ${guild.id} (${period}) could not be sent to the public channel`)
@@ -290,6 +294,7 @@ async function rewardMonthlyTop(guild, monthlyTop, period) {
     } catch (e) {
         console.warn(`Could not send monthly top for ${guild.id}:`, e.message)
     }
+    return { failed }
 }
 
 // Los cierres pendientes se reintentan cada 10 minutos, no en cada mensaje.

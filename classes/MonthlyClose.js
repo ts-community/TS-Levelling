@@ -7,6 +7,8 @@
 // volvía a leerlo todo y quien hablaba en el mes nuevo se caía del top anterior.
 const MonthlyTop = require("./MonthlyTop.js")
 
+const REWARD_DAYS = 3
+
 const pick = data => ({
     xp: Number(data.xp) || 0,
     monthlyXP: Number(data.monthlyXP) || 0,
@@ -39,6 +41,10 @@ async function freeze(client, guildId, server, period, currentPeriod) {
 
 async function finishOne(client, guild, server, frozen, deps) {
     const { period } = frozen
+    if (frozen.top) {
+        const saved = server.info?.monthlyTop
+        return rewardOne(client, guild, frozen, String(saved?.period) === String(period) ? saved.rewards : null, deps)
+    }
     const members = await deps.getMembers(guild)
     if (!members) return { error: "no se pudo leer la lista completa de miembros" }
 
@@ -68,11 +74,30 @@ async function finishOne(client, guild, server, frozen, deps) {
         }
     }
 
+    // Con el top decidido solo quedan los premios: la copia ya no hace falta
+    const main = guild.id === MonthlyTop.MAIN_GUILD_ID
+    const next = { period, frozenAt: frozen.frozenAt, top }
     await client.db.update(guild.id, {
-        $set: { "info.monthlyTop": { period, ...top } },
-        $unset: { [`monthlyClose.${period}`]: "" },
+        $set: { "info.monthlyTop": { period, ...top }, ...(main ? { [`monthlyClose.${period}`]: next } : {}) },
+        ...(main ? {} : { $unset: { [`monthlyClose.${period}`]: "" } }),
     }).exec()
-    if (guild.id === MonthlyTop.MAIN_GUILD_ID) await deps.reward(guild, top, period)
+    return main ? rewardOne(client, guild, next, null, deps) : { top }
+}
+
+// Reparte los premios. El anuncio solo va en el primer intento; las monedas que
+// UnbelievaBoat rechace se reintentan hasta REWARD_DAYS días.
+async function rewardOne(client, guild, close, rewards, deps) {
+    const { period, top } = close
+    const first = !close.rewarded
+    if (first) {
+        await client.db.update(guild.id, { $set: { [`monthlyClose.${period}.rewarded`]: true } }).exec()
+    }
+    const { failed } = await deps.reward(guild, top, period, { first, rewards })
+    if (failed > 0 && Date.now() - close.frozenAt < REWARD_DAYS * 24 * 3600 * 1000) {
+        return { top, error: `faltan ${failed} pagos del top mensual` }
+    }
+    if (failed > 0) console.warn(`Monthly close ${period} for ${guild.id}: ${failed} payments given up`)
+    await client.db.update(guild.id, { $unset: { [`monthlyClose.${period}`]: "" } }).exec()
     return { top }
 }
 
