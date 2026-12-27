@@ -26,6 +26,7 @@ const { webRecords } = require("./classes/PublicRecords")
 const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
+const { resetXp } = require("./classes/ResetXp.js")
 
 module.exports = (client) => {
 
@@ -955,9 +956,13 @@ app.post("/api/settings", async function(req, res) {
     }
 
     else if (req.body.resetXP) {
-        return client.db.update(guildID, { $unset: { "users": "x" } }).exec().then(() => {
+        try {
+            if (!await resetXp(client, guildID)) return res.apiError("No data!")
             return res.end("All XP reset!")
-        }).catch(console.error)
+        } catch (error) {
+            console.error(`Could not reset XP for ${guildID}:`, error)
+            return res.status(500).send({ apiError: true, message: "No se pudo reiniciar la XP. Inténtalo de nuevo." })
+        }
     }
 
     let guildData = await client.shard.broadcastEval(async (cl, xd) => {
