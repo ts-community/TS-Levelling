@@ -26,6 +26,7 @@ const { webRecords } = require("./classes/PublicRecords")
 const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
+const { applySettingsGuards } = require("./classes/SettingsGuards.js")
 
 module.exports = (client) => {
 
@@ -986,16 +987,8 @@ app.post("/api/settings", async function(req, res) {
         else dbObj["settings.levelUp.message"] = JSON.stringify(lvlEmbed.json())
     }
 
-    // prevent min > max
-    let xpMin = dbObj["settings.gain.min"]
-    let xpMax = dbObj["settings.gain.max"]
-    if (xpMin > xpMax) {
-        dbObj["settings.gain.min"] = xpMax
-        dbObj["settings.gain.max"] = xpMin
-    }
-
-    // prevent 0 curve
-    if (dbObj["settings.curve.3"] == 0 && dbObj["settings.curve.2"] == 0 && dbObj["settings.curve.1"] == 0) dbObj["settings.curve.1"] = 1
+    const current = await client.db.fetch(guildID, ["settings.gain", "settings.curve"]).exec()
+    applySettingsGuards(dbObj, current?.settings)
 
     dbObj['info.lastUpdate'] = Date.now()
 
