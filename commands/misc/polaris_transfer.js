@@ -27,11 +27,11 @@ module.exports = {
 
         if (importSettings.xp) {
             let now = Date.now();
-            Object.entries(transferData.users).forEach(u => {
+            Object.entries(transferData.users || {}).forEach(([id, user]) => {
                 importedUsers++
-                let xpVal = { xp: u[1].xp }
-                if (u[1].cooldown && u[1].cooldown > now) xpVal.cooldown = u[1].cooldown
-                newData[`users.${u[0]}`] = xpVal
+                // Sin sustituir la ficha: aquí se conservan mensajes, récords, etc.
+                newData[`users.${id}.xp`] = Number(user?.xp) || 0
+                if (user?.cooldown > now) newData[`users.${id}.cooldown`] = user.cooldown
             })
             details.push(`${tools.commafy(importedUsers)} user${importedUsers == 1 ? "" : "s"}`)
         }
