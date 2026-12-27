@@ -627,6 +627,8 @@ async function setDropRole(client, guildId, userId, roleId, remove = false, acto
                 await member.roles.remove(ctx.roleId)
                 return { ok: true }
             }
+            // Ya lo tenía: no hay nada que dar ni, si algo falla después, que quitar
+            if (member.roles.cache?.has?.(ctx.roleId)) return { ok: true, already: true }
             const has = (obj, perm) => {
                 try {
                     return !!obj?.permissions?.has?.(perm)
@@ -808,8 +810,8 @@ async function grantBundlePrizes(client, guildId, userId, code, prizes, deps) {
             given.coins = prizes.coins
         }
         if (prizes.roles[0]) {
-            await grantRole(client, guildId, userId, prizes.roles[0].id)
-            given.roleId = prizes.roles[0].id
+            const granted = await grantRole(client, guildId, userId, prizes.roles[0].id)
+            if (!granted?.already) given.roleId = prizes.roles[0].id
         }
         for (const [index, it] of prizes.items.entries()) {
             if (plans) given.store.push(await plans[index]())
