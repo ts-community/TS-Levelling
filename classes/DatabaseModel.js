@@ -17,7 +17,9 @@ class Model {
         this.model = mongoose.model(collectionName, this.schema);
 
         this.fetch = (id, filter, options) => this.model.findById(id, filter, options);
-        this.update = (id, data, options) => this.model.findByIdAndUpdate(id, data, options);
+        // Sin projection, cada escritura devolvía el documento entero (~1 MB por
+        // servidor) y nadie lo usaba. Quien lo necesite puede pedirlo en options.
+        this.update = (id, data, options) => this.model.findByIdAndUpdate(id, data, { projection: { _id: 1 }, ...options });
         this.create = (data, options) => this.model.create(data, options);
         this.find = (query, filter, options) => this.model.find(query, filter, options);
         this.delete = (query, options) => this.model.deleteMany(query, options);
