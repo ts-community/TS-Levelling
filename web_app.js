@@ -19,6 +19,7 @@ const LevelUpEmbed = require('./classes/LevelUpEmbed.js')
 const LevelUpMessage = require("./classes/LevelUpMessage.js")
 const { unlockWebEasterEgg, resolveServerId, getWebEasterMeta, DEFAULT_EASTEREGG_GUILD_ID } = require("./classes/WebEasterEgg.js")
 const Drops = require("./classes/Drops.js")
+const OAuthState = require("./classes/OAuthState.js")
 const { createDropRateLimiter } = require("./app/celebration-page.js")
 // Tope anti-fuerza-bruta en páginas de drops (ver createDropRateLimiter).
 const dropRateLimit = createDropRateLimiter()
@@ -26,7 +27,6 @@ const { webRecords } = require("./classes/PublicRecords")
 const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
-const OAuthState = require("./classes/OAuthState.js")
 
 module.exports = (client) => {
 
