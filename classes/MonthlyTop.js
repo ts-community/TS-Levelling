@@ -166,6 +166,8 @@ function buildRewardView(snapshot, existing = null) {
                     : (REWARD_COINS[index] || 0),
                 roleId: TOP_ROLES[kind]?.[index] || "",
                 delivered,
+                // Pago empezado sin confirmar: no se repite, lo revisa el staff
+                ...(!delivered && old?.paying ? { paying: true } : {}),
             })
         })
     }
@@ -653,16 +655,18 @@ async function sendMonthlyTop(client, guild, snapshot, period, options = {}) {
 
 async function giveMonthlyCoins(client, guild, snapshot, period, existingRewards = null) {
     const rewards = buildRewardView(snapshot, existingRewards)
-    const summary = { rewards, given: 0, failed: 0, skipped: 0, error: null }
+    const summary = { rewards, given: 0, failed: 0, skipped: 0, review: 0, error: null }
     const monthName = capitalize(getSpanishMonthName(period))
     const save = () => client.db.update(guild.id, {
         $set: { "info.monthlyTop.rewards": rewards }
-    }).exec().catch(error => {
+    }).exec().then(() => true).catch(error => {
         console.warn(`Could not save monthly rewards for ${guild.id}:`, error.message)
+        return false
     })
 
     if (!Drops.boatEnabled()) {
         summary.error = "la economía no está conectada"
+        summary.failed = rewards.members.filter(reward => !reward.delivered && !reward.paying).length
         await save()
         return summary
     }
@@ -674,6 +678,11 @@ async function giveMonthlyCoins(client, guild, snapshot, period, existingRewards
                 continue
             }
             if (Number(reward.coins) <= 0) continue
+            if (reward.paying) {
+                summary.review++
+                console.warn(`Monthly coins for ${reward.userId} (${period}) need a manual check: payment was not confirmed`)
+                continue
+            }
 
             const member = await guild.members.fetch(reward.userId).catch(() => null)
             if (!member || member.user?.bot) {
@@ -682,6 +691,13 @@ async function giveMonthlyCoins(client, guild, snapshot, period, existingRewards
             }
 
             const kindLabel = kind === "members" ? "Miembro" : "Staff"
+            // Se apunta antes de pagar: si el bot se cae a mitad no se paga dos veces.
+            reward.paying = true
+            if (!await save()) {
+                delete reward.paying
+                summary.failed++
+                continue
+            }
             try {
                 await Drops.addBoatCoins(
                     guild.id,
@@ -690,10 +706,16 @@ async function giveMonthlyCoins(client, guild, snapshot, period, existingRewards
                     `Top ${monthName} - ${kindLabel} #${reward.position}`,
                 )
                 reward.delivered = true
+                delete reward.paying
                 summary.given++
                 await save()
             } catch (error) {
-                summary.failed++
+                // Solo se reintenta si UnbelievaBoat lo rechazó seguro
+                // (sin respuesta, 502 o 504 puede haberse aplicado)
+                if (/^boat-(?!50[24]$)/.test(error.message)) {
+                    delete reward.paying
+                    summary.failed++
+                } else summary.review++
                 console.warn(`Could not give monthly coins to ${reward.userId}:`, error.message)
             }
         }

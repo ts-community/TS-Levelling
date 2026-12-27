@@ -503,3 +503,27 @@ test("la apertura anuncia el enlace y registra candidatos y votantes en la API",
     assert.equal(openPayload.period, "2026-11")
     assert.equal(updates[0].data.$set["info.monthlyStaffVote"].period, "2026-11")
 })
+
+test("un pago rechazado se reintenta y uno sin confirmar no se repite", async t => {
+    const Drops = require("../classes/Drops.js")
+    const original = { boatEnabled: Drops.boatEnabled, addBoatCoins: Drops.addBoatCoins }
+    t.after(() => Object.assign(Drops, original))
+    t.mock.method(console, "warn", () => {})
+    let saved
+    const client = { db: { update: (id, data) => ({ exec: async () => { saved = structuredClone(data.$set["info.monthlyTop.rewards"]) } }) } }
+    const guild = { id: "g1", members: { fetch: async id => ({ id, user: { bot: false } }) } }
+    const paid = []
+    const errors = { m1: "boat-429", m2: "The operation was aborted due to timeout", m3: "boat-502" }
+    Drops.boatEnabled = () => true
+    Drops.addBoatCoins = async (g, user) => {
+        assert.equal(saved.members.find(r => r.userId === user).paying, true, "apuntado antes de pagar")
+        if (errors[user]) throw new Error(errors[user])
+        paid.push(user)
+    }
+    const first = await MonthlyTop.giveMonthlyCoins(client, guild, snapshot, "2026-11")
+    assert.deepEqual([first.given, first.failed, first.review], [2, 1, 2])
+    delete errors.m1; delete errors.m2; delete errors.m3
+    const second = await MonthlyTop.giveMonthlyCoins(client, guild, snapshot, "2026-11", saved)
+    assert.deepEqual([second.given, second.failed, second.review, second.skipped], [1, 0, 2, 2])
+    assert.deepEqual(paid.sort(), ["m1", "m4", "m5"])
+})
