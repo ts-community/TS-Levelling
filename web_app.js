@@ -17,6 +17,7 @@ const Tools = require('./classes/Tools.js')
 const Model = require("./classes/DatabaseModel.js");
 const LevelUpEmbed = require('./classes/LevelUpEmbed.js')
 const LevelUpMessage = require("./classes/LevelUpMessage.js")
+const { pruneMembers } = require("./classes/PruneMembers.js")
 const { unlockWebEasterEgg, resolveServerId, getWebEasterMeta, DEFAULT_EASTEREGG_GUILD_ID } = require("./classes/WebEasterEgg.js")
 const Drops = require("./classes/Drops.js")
 const { createDropRateLimiter } = require("./app/celebration-page.js")
@@ -26,7 +27,6 @@ const { webRecords } = require("./classes/PublicRecords")
 const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
-const { pruneMembers } = require("./classes/PruneMembers.js")
 
 module.exports = (client) => {
 
