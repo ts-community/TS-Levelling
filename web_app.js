@@ -26,6 +26,7 @@ const { webRecords } = require("./classes/PublicRecords")
 const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
+const { pruneMembers } = require("./classes/PruneMembers.js")
 
 module.exports = (client) => {
 
@@ -1127,13 +1128,13 @@ app.post("/api/pruneMembers", async function(req, res) {
     }
 
     else {
-        let newUsers = {}
-        vals.forEach(x => {
-            if ((x[1].xp || 0) >= num) newUsers[x[0]] = x[1]
-        })
-        client.db.update(guildID, { $set: { users: newUsers } }).exec().then(() => {
+        try {
+            if (!await pruneMembers(client, guildID, num)) return res.apiError("No data!")
             return res.end(`Successfully pruned ${toPrune} user${toPrune == 1 ? "" : "s"}!`)
-        }).catch(console.error)
+        } catch (error) {
+            console.error(`Could not prune members for ${guildID}:`, error)
+            return res.status(500).send({ apiError: true, message: "No se pudo podar a los miembros. Inténtalo de nuevo." })
+        }
     }
 
 })
