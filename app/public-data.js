@@ -1,4 +1,4 @@
-const { TOP_VIEWS, periodContext, rankedRows } = require('../classes/WebLeaderboard')
+const { TOP_VIEWS, periodContext, rankedRows, visibleRows } = require('../classes/WebLeaderboard')
 const { publicRecords } = require('../classes/PublicRecords')
 const ranks = require('../consts/ranks')
 
@@ -25,8 +25,7 @@ function createPublicData({ tools, getSnapshot, getDirectory }) {
         const key = `${sort}|${context.today}|${context.month}|${settings.leaderboard.minLevel}|${settings.leaderboard.maxEntries}`
         if (cached.has(key)) return cached.get(key)
         const minimum = settings.leaderboard.minLevel > 1 ? tools.xpForLevel(settings.leaderboard.minLevel, settings) : 0
-        const eligible = rankedRows(data, sort, context).filter(row => row.xp >= minimum)
-        const rows = settings.leaderboard.maxEntries > 0 ? eligible.slice(0, settings.leaderboard.maxEntries) : eligible
+        const rows = visibleRows(rankedRows(data, sort, context), settings.leaderboard, minimum)
         const result = { rows, byId: new Map(rows.map(row => [row.id, row])) }
         cached.set(key, result)
         return result

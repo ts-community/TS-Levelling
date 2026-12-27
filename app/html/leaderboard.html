@@ -848,7 +848,7 @@ window.addEventListener('pageshow', updateLeaderboardTop)
 $('#leaderboardTop').on('click', () => {
     window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 })
-const lbURL = pg => `/api/leaderboard?pageSize=10&initialSize=100&expand=1&page=${pg}&sort=${statSort}`
+const lbURL = pg => `/api/leaderboard?pageSize=10&initialSize=100&page=${pg}&sort=${statSort}`
 
 function buildStatPicker() {
     if (!$('#lbPageHeader #statChips').length) $('#statChips').appendTo('#lbPageHeader')
@@ -1227,7 +1227,7 @@ Fetch(lbURL(1)).then(async data => {
             if (currentBox !== "leaderboard" || document.hidden) break
             if (pageCache[`${view.key}|1`]) continue
             try {
-                const r = await Fetch(`/api/leaderboard?pageSize=10&initialSize=100&expand=1&page=1&sort=${view.key}`)
+                const r = await Fetch(`/api/leaderboard?pageSize=10&initialSize=100&page=1&sort=${view.key}`)
                 if (r && r.leaderboard && !pageCache[`${view.key}|1`]) pageCache[`${view.key}|1`] = { leaderboard: r.leaderboard, pageInfo: r.pageInfo }
             } catch (e) {}
         }
@@ -1764,7 +1764,7 @@ Fetch(lbURL(1)).then(async data => {
         try {
             let cachedPage = pageCache[`${requestedSort}|${page}`]
             let res = (cachedPage && (!force || force === "sort")) ? cachedPage
-                : await Fetch(`/api/leaderboard?pageSize=10&initialSize=100&expand=1&page=${page}&sort=${requestedSort}`)
+                : await Fetch(`/api/leaderboard?pageSize=10&initialSize=100&page=${page}&sort=${requestedSort}`)
             if (requestId !== loadSequence || requestedSort !== statSort) return
             pageCache[`${requestedSort}|${res.pageInfo.page}`] = { leaderboard: res.leaderboard, pageInfo: res.pageInfo }
             if (!append) $('html').scrollTop(savedScroll)
