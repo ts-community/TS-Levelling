@@ -122,10 +122,8 @@ test("el envío mensual normal publica top y anuncio con los valores por defecto
         assert.ok(publicText.includes(`${amount} monedas`))
         assert.ok(announcement.includes(`${amount} monedas`))
     }
-    assert.ok(publicText.includes("Queremos agradecerle especialmente"))
     assert.ok(announcement.includes("Queremos agradecerle especialmente"))
-    assert.ok(announcement.includes("Disculpad los tres días de retraso"))
-    assert.ok(!publicText.includes("Disculpad los tres días de retraso"))
+    assert.doesNotMatch(announcement + publicText, /Disculpad|instruyendo|Evento Navideño/)
 })
 
 test("entrega las monedas directamente a los ganadores", async () => {
@@ -230,9 +228,8 @@ test("la plantilla usa el título, introducción y textos por defecto del anunci
     assert.match(text, /## 🏆 `MIEMBROS DEL MES`/)
     assert.match(text, /## 🛡️ `STAFF DEL MES`/)
     assert.match(text, /> <:messages:2> \*\*10 mensajes\*\* - <:XP:1> \*\*1\.000 XP\*\*/)
-    assert.match(text, /Queremos agradecerle especialmente su labor instruyendo al Staff/)
-    assert.match(text, /Disculpad los tres días de retraso/)
-    assert.match(text, /\*\*Evento Navideño de Economía\*\*/)
+    assert.match(text, /dedicación, actividad y compromiso con el servidor\./)
+    assert.doesNotMatch(text, /undefined|instruyendo|Disculpad|Evento Navideño/)
     assert.ok(text.endsWith("@everyone"))
 })
 

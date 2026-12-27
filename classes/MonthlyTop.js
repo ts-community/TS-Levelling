@@ -48,8 +48,6 @@ const TS_EMOJI = "<:TS:1573805431212740629>"
 const COINS_EMOJI = "<:moneda:1578139310752923778>"
 const TOP_COMMAND = "</top:1442957320408666191>"
 const ANNOUNCEMENT_OPENING = "Continuamos con esta dinámica en **TS Community Brawl**, reconociendo a los miembros más activos y al Staff más destacado de cada mes."
-const DEFAULT_STAFF_APPRECIATION = "Queremos agradecerle especialmente su labor instruyendo al Staff, gestionando y buscando nuevas alianzas, así como su gran actividad y compromiso con el servidor."
-const DEFAULT_ANNOUNCEMENT_NOTE = "Disculpad los tres días de retraso. Estamos trabajando en varios proyectos internos, entre ellos el **Evento Navideño de Economía**, que esperamos abrir en los próximos días en ⁠💲┇economía."
 
 function commafy(value) {
     return (Number(value) || 0).toLocaleString("en-US", { maximumFractionDigits: 10 }).replace(/,/g, ".")
@@ -124,11 +122,12 @@ function formatMembersSection(entries, emojis, rewards, announcement = false) {
     ].filter(Boolean).join("\n")
 }
 
-function formatStaffWinner(entries, appreciation = DEFAULT_STAFF_APPRECIATION) {
+// `appreciation` es opcional: los méritos concretos los escribe el staff cada mes.
+function formatStaffWinner(entries, appreciation = "") {
     const winner = (entries || []).find(user => user?.id)
     if (!winner) return "-# Sin elección registrada"
 
-    return `Tras la votación interna, el reconocimiento como Staff del Mes es para <@${winner.id}>, que recibe <@&${TOP_ROLES.staff[0]}>, por su dedicación, actividad y compromiso con el servidor.\n${appreciation}`
+    return `Tras la votación interna, el reconocimiento como Staff del Mes es para <@${winner.id}>, que recibe <@&${TOP_ROLES.staff[0]}>, por su dedicación, actividad y compromiso con el servidor.${appreciation ? `\n${appreciation}` : ""}`
 }
 
 function formatStaffSection(entries, announcement = false, appreciation) {
@@ -550,8 +549,7 @@ function buildAnnouncementTemplate(period, snapshot, emojis, options = {}) {
         "",
         formatStaffSection(snapshot?.staff, true, options.staffAppreciation),
         "",
-        options.announcementNote || DEFAULT_ANNOUNCEMENT_NOTE,
-        "",
+        ...(options.announcementNote ? [options.announcementNote, ""] : []),
         "@everyone",
     ].join("\n")
 }
