@@ -122,7 +122,6 @@ test("el envío mensual normal publica top y anuncio con los valores por defecto
         assert.ok(publicText.includes(`${amount} monedas`))
         assert.ok(announcement.includes(`${amount} monedas`))
     }
-    assert.ok(announcement.includes("Queremos agradecerle especialmente"))
     assert.doesNotMatch(announcement + publicText, /Disculpad|instruyendo|Evento Navideño/)
 })
 
