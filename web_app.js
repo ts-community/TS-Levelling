@@ -1132,7 +1132,7 @@ app.post("/api/pruneMembers", async function(req, res) {
             if (!await pruneMembers(client, guildID, num)) return res.apiError("No data!")
             return res.end(`Successfully pruned ${toPrune} user${toPrune == 1 ? "" : "s"}!`)
         } catch (error) {
-            console.error(`Could not prune members for ${guildID}:`, error)
+            console.error("Could not prune members for %s:", guildID, error)
             return res.status(500).send({ apiError: true, message: "No se pudo podar a los miembros. Inténtalo de nuevo." })
         }
     }
