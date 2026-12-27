@@ -1015,8 +1015,6 @@ app.post("/api/settings", async function(req, res) {
 
 app.post("/api/sendexample", async function(req, res) {
     if (typeof req.body != "object") return res.apiError("Invalid data!");
-    if (!req.body.message) return res.apiError("No message!")
-
     let guildID = req.body.guildID
     if (!guildID) return res.apiError("No guild ID!");
 
@@ -1082,7 +1080,7 @@ app.post("/api/sendexample", async function(req, res) {
     }
 
     data.settings.levelUp.embed = !!req.body.embed
-    data.settings.levelUp.message = req.body.message.slice(0, schemaData.settings.levelUp.message.maxlength)
+    data.settings.levelUp.message = String(req.body.message || "").slice(0, schemaData.settings.levelUp.message.maxlength)
 
     let storedPreviewUser = (data.users || [])[user.id] || {}
     let lvlMessage = new LevelUpMessage(data.settings, msgData, { level: currentLevel, roleList: guildData.roles, userData: { messages: 0, monthlyMessages: 0, ...storedPreviewUser, xp: currentXP }, example: true })

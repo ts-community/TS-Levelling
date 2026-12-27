@@ -356,10 +356,10 @@
     <div class="configboxes" tab="levelup" style="display: none">
         <div class="settingBox box fulllength">
             <h1>Mensajes</h1>
-            <p>Envía un mensaje automático en el chat cuando un miembro sube de nivel. ¡Qué divertido!</p>
+            <p>Envía una tarjeta automática en el chat cuando un miembro consigue un nuevo rol de recompensa al subir de nivel.</p>
 
             <h2>Activar mensaje</h2>
-            <p class="details">Cuando está activado, se enviará un mensaje o MD cada vez que alguien suba de nivel.</p>
+            <p class="details">Cuando está activado, se enviará la tarjeta de TS Community cada vez que alguien consiga un rol nuevo. Su diseño es fijo: no usa textos ni embeds personalizados.</p>
             <label class="slider" style="margin-top: 5px">
                 <input db="levelUp.enabled" type="checkbox" saveName="db" onchange="$('.ifmessageenabled').toggle($(this).prop('checked'))">
                 <span class="sliderspan"></span>
@@ -369,6 +369,9 @@
 
         <div class="settingBox box fulllength ifmessageenabled">
 
+            <!-- El bot ya no usa el texto, el embed ni las variables (ver commands/events/message.js).
+                 Se mantienen ocultos para conservar lo guardado y porque el script de la página los lee. -->
+            <div hidden>
             <div id="regularMessage">
                 <h1>Mensaje</h1>
                 <p>El mensaje a enviar al subir de nivel.</p>
@@ -440,7 +443,10 @@
                         </select>
                     </div>
                 </div>
+            </div>
+            </div>
 
+            <div class="simpleflex">
                 <div class="sideoption">
                     <h2>Ejemplo</h2>
                     <p class="exampleP details" id="exampleInfo">Envía un mensaje de prueba para ver si todo funciona correctamente</p>
@@ -464,7 +470,7 @@
                     </select>
                 </div>
 
-                <div class="sideoption">
+                <div class="sideoption" hidden style="display: none">
                     <h2>Modo embed</h2>
                     <p class="details">Envía un embed más vistoso en vez de un mensaje normal (¡avanzado!)</p>
                     <label class="slider" style="margin-top: 5px">
@@ -505,7 +511,7 @@
                 </div>
             </div>
 
-            <div class="sideoption">
+            <div class="sideoption" hidden style="display: none">
                 <h2>Solo roles de recompensa</h2>
                 <p class="details">Solo envía el mensaje de subida de nivel al obtener un nuevo rol de recompensa</p>
                 <label class="slider" style="margin-top: 5px">
@@ -1246,7 +1252,7 @@
         updateHomeInfo = function(data) {
             $('p[cat="extra"][category="xp"]').text(data.enabled ? `¡Activado! ${commafy(data["gain.min"])}${data["gain.min"] == data["gain.max"] ? "" : `-${commafy(data["gain.max"])}`} XP cada ${commafy(data["gain.time"])}s` : "¡XP desactivada!").css("color", data.enabled ? "var(--polarisgreen)" : "#ff6666")
             $('p[cat="extra"][category="rewardroles"]').text(data.rewards.length ? addEs(data.rewards.length, "rol de recompensa", "roles de recompensa") : "Sin roles de recompensa")
-            $('p[cat="extra"][category="levelup"]').text(data["levelUp.enabled"] && data["levelUp.message"] ? `¡Activado!${data["levelUp.embed"] ? " (embed)" : ""}` : "Desactivado")
+            $('p[cat="extra"][category="levelup"]').text(data["levelUp.enabled"] ? "¡Activado!" : "Desactivado")
             $('p[cat="extra"][category="rankcard"]').text(`${data["rankCard.disabled"] ? "Desactivada" : data["rankCard.ephemeral"] ? "Invisible" : "¡Activada!"}`)
             $('p[cat="extra"][category="leaderboard"]').text(`${data["leaderboard.disabled"] ? "Desactivada" : data["leaderboard.private"] ? "Privada" : "¡Activada!"}${data["leaderboard.maxEntries"] ? ` (máx. ${commafy(data["leaderboard.maxEntries"])})` : ""}`)
             $('p[cat="extra"][category="data"]').text(`Últ. guardado: ${lastUpdated ? `${new Date(lastUpdated).toLocaleString([], {year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'})}` : "Nunca"}`)
@@ -1877,7 +1883,6 @@
         let saveData = generateSaveJSON()
         let embedMode = saveData['levelUp.embed']
         if (embedMode && !validateEmbedJSON()) return alert("¡Datos del embed de subida de nivel no válidos! Corrígelos o elimínalos antes de probar.")
-        else if (!saveData['levelUp.message']) return
         else requestInProgress = true
         
         $('.exampleP').hide()
