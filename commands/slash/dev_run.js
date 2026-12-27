@@ -20,10 +20,11 @@ async run(client, int, tools) {
     })
     .then(x => {
         if (typeof x !== "string") x = util.inspect(x)
-        int.reply(x || "** **").catch((e) => {
-            int.reply("✅").catch(() => {})
+        // Solo lo ve quien lo ejecuta: la salida puede incluir datos privados.
+        int.reply({ content: x || "** **", ephemeral: true }).catch(() => {
+            int.reply({ content: "✅", ephemeral: true }).catch(() => {})
         });
     })
-    .catch(e => { int.reply(`**Error:** ${e.message}`); console.warn(e) })
+    .catch(e => { int.reply({ content: `**Error:** ${e.message}`, ephemeral: true }); console.warn(e) })
 
 }}
