@@ -33,6 +33,7 @@ const app = express();
 const tools = Tools.global
 
 app.disable('x-powered-by')
+app.use(require('./app/security-headers'))
 app.use(compression()) // gzip/brotli para HTML, CSS, JS y JSON (nginx no comprime lo que viene del proxy)
 app.use(express.json({ limit: '20mb' }));  // keeping the limit pretty high for json imports, some servers are like 10+ megabytes
 app.use(timeout('20s'));
