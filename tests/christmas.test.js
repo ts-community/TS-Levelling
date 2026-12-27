@@ -341,6 +341,7 @@ test('mensajes consecutivos sin XP, un comodín atómico y una sola entrega de X
     const guilds = client.db.model.db.collection('test_guilds')
     await guilds.insertOne({ _id: C.guild })
     client.db.update = (id, changes) => ({ exec: () => guilds.updateOne({ _id: id }, changes) })
+    client.db.fetch = id => ({ exec: () => guilds.findOne({ _id: id }) })
     const msg = { guild: { id: C.guild }, author: { id: user }, channelId: 'one', createdTimestamp: joke.open, content: 'Hola' }
     const [handleMessage] = client.listeners('messageCreate')
     await Promise.all(['a','b','b','c'].map(id => handleMessage({ ...msg, id })))
@@ -358,7 +359,11 @@ test('mensajes consecutivos sin XP, un comodín atómico y una sola entrega de X
     const claims = await Promise.all([1,2].map(() => C.claim(client, cfg, channels.id, user, deps)))
     assert.equal(claims.filter(x => x === 'paid').length, 1)
     const guild = await guilds.findOne({ _id: C.guild })
-    assert.deepEqual(guild.users[user], { xp: 2500, dailyXP: 2500, monthlyXP: 2500 })
+    const { getMadridDay, getMadridMonth } = require('../classes/RecordTracker')
+    assert.deepEqual(guild.users[user], {
+        xp: 2500, dailyXP: 2500, dailyMessages: 0, dailyPeriod: getMadridDay(),
+        monthlyXP: 2500, monthlyMessages: 0, monthlyPeriod: getMadridMonth(),
+    })
     assert.equal((await C.state(client, cfg, user, joke.open)).days[3].status, 'claimed')
 })
 

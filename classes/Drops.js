@@ -11,6 +11,7 @@
 // script, y aun así el enlace lleva rate limit anti-fuerza-bruta).
 const CODE_LENGTH = 8
 const StoreRewards = require('./DropStoreRewards')
+const { periodXpUpdate, periodFields } = require('./PeriodXp')
 const { STAFF_ROLE_IDS, DROP_MANAGER_ROLE_IDS } = require("../config/staff.js")
 // Sin caracteres ambiguos (0/O, 1/I/L) para dictarlos sin errores.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -885,6 +886,11 @@ async function claimDrop(client, guildId, code, userId, now = Date.now(), deps =
         }) : null)
         const deliveryDeps = { addCoins, grantRole, revokeRole, addItem, removeItem, prepareItem }
         const path = `drops.${code}`
+        const xpUpdate = async xp => {
+            const saved = await client.db.fetch(guildId, periodFields(userId)).exec()
+            if (!saved) throw new Error("guild-not-found")
+            return periodXpUpdate(userId, xp, saved.users?.[userId])
+        }
         // Con la base real la escritura exige que el drop siga existiendo.
         const write = async (data, guard = {}) => {
             if (!client.db.model) {
@@ -941,16 +947,13 @@ async function claimDrop(client, guildId, code, userId, now = Date.now(), deps =
                 return { ok: false, reason: e?.claimReason || roleClaimReason(e), drop }
             }
 
-            const inc = prizes?.xp > 0 ? { $inc: {
-                [`users.${userId}.xp`]: prizes.xp,
-                [`users.${userId}.monthlyXP`]: prizes.xp,
-                [`users.${userId}.dailyXP`]: prizes.xp,
-            } } : {}
             try {
+                const xp = prizes?.xp > 0 ? await xpUpdate(prizes.xp) : {}
+                const set = { ...xp.$set, ...(receipts.length ? { [`${path}.claimReceipts.${userId}`]: receipts } : {}) }
                 await write({
                     $unset: { [`${path}.claimPending.${userId}`]: "" },
-                    ...(receipts.length ? { $set: { [`${path}.claimReceipts.${userId}`]: receipts } } : {}),
-                    ...inc,
+                    ...(xp.$inc ? { $inc: xp.$inc } : {}),
+                    ...(Object.keys(set).length ? { $set: set } : {}),
                 })
             } catch (error) {
                 // Entregado, pero sin cerrar el recibo: se queda pendiente de revisar.
@@ -960,14 +963,11 @@ async function claimDrop(client, guildId, code, userId, now = Date.now(), deps =
             const final = (await fetchDoc(client, guildId, [path]))?.drops?.[code] || current
             return { ok: true, amount, drop: final, claimsLeft: claimsLeft(final) }
         } else {
+            const xp = await xpUpdate(amount)
             await client.db.update(guildId, {
                 $addToSet: { [`drops.${code}.claims`]: userId },
-                $set: { [`drops.${code}.claimTimes.${userId}`]: Date.now() },
-                $inc: {
-                    [`users.${userId}.xp`]: amount,
-                    [`users.${userId}.monthlyXP`]: amount,
-                    [`users.${userId}.dailyXP`]: amount,
-                },
+                $set: { ...xp.$set, [`drops.${code}.claimTimes.${userId}`]: Date.now() },
+                $inc: xp.$inc,
             }).exec()
         }
 
