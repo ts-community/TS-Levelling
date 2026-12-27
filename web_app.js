@@ -211,11 +211,7 @@ app.get(OLD_ROUTE_PATHS, (req, res) => {
     const qs = req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : ""
     res.redirect(301, "/" + (OLD_ROUTES[first] || first) + qs)
 })
-// Las APIs también se pueden llamar sin ID; se rellena el del servidor principal
-app.use((req, res, next) => {
-    if (/^\/api\/(leaderboard|settings|xp)\/?$/.test(req.path)) req.url = req.url.replace(/^(\/api\/[a-z]+)\/?/, `$1/${DEFAULT_EASTEREGG_GUILD_ID}`)
-    next()
-})
+app.use(require("./app/default-guild")(DEFAULT_EASTEREGG_GUILD_ID))
 // Portada: el top 5 va ya dentro del HTML, así no se ve el esqueleto vacío al cargar.
 // Se pide a la propia API como visitante anónimo (sin cookie: no espera a Discord) y se
 // guarda un minuto; si aún no hay datos, la página lo carga por su cuenta como antes.
