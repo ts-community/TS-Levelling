@@ -776,6 +776,17 @@ client.on("messageReactionAdd", async (reaction, user) => {
     } catch {}
 })
 
+client.on("messageReactionRemove", async (reaction, user) => {
+    try {
+        const message = reaction.message?.partial ? await reaction.message.fetch().catch(() => null) : reaction.message
+        const reactor = user?.partial ? await client.users.fetch(user.id).catch(() => null) : user
+        if (!message?.guild || !reactor) return
+        await recordTracker.undoReaction(client, message.guild.id, message, reactor)
+    } catch (error) {
+        console.warn("Could not undo reaction counters:", error.message)
+    }
+})
+
 // Voz: minutos (sin AFK/eventos/solo) + fijos visitados.
 client.on("voiceStateUpdate", async (oldState, newState) => {
     try {

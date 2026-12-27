@@ -272,6 +272,18 @@ function isValidReceivedReaction(message, reactor) {
     return String(authorId) !== String(reactor.id)
 }
 
+// Al quitar una reacción se descuenta de quien la puso y del autor del mensaje,
+// sin bajar de 0. Así poner y quitar la misma no infla los contadores. Los
+// récords ya conseguidos se conservan.
+async function undoReaction(client, guildId, message, reactor) {
+    const targets = []
+    if (isValidRecordReaction({ message }, reactor)) targets.push(`users.${reactor.id}.reactionsSent`)
+    if (isValidReceivedReaction(message, reactor) && !reactor.bot) targets.push(`users.${message.author.id}.reactionsReceived`)
+    for (const path of targets) {
+        await client.db.model.collection.updateOne({ _id: String(guildId), [path]: { $gt: 0 } }, { $inc: { [path]: -1 } })
+    }
+}
+
 // Umbrales recién alcanzados por un contador (sin contar los ya desbloqueados).
 function newlyReachedThresholds(record, progressValue, unlockedIds) {
     const value = Number(progressValue) || 0
@@ -773,6 +785,7 @@ module.exports = {
     parseStarboardMessageId,
     isValidRecordReaction,
     isValidReceivedReaction,
+    undoReaction,
     isProRank,
     getOvertakenIds,
     newlyReachedThresholds,
