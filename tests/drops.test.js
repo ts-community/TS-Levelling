@@ -496,7 +496,7 @@ test('store roles use creator and bot hierarchy, allowing reward roles above the
     assert.deepEqual(doc.drops[next.code].claims, [])
 })
 
-test('failed claim storage compensates a direct coin alternative', async () => {
+test('failed claim storage never pays the direct coin alternative', async () => {
     const doc = { _id: 'g', users: {}, drops: {}, settings: {} }
     const client = fakeClient(doc)
     const created = await Drops.createDrop(client, 'g', { kind: 'item', itemId: 'vip', amount: 1, maxClaims: 1, durationMin: 60, boatAvailable: true })
@@ -508,7 +508,7 @@ test('failed claim storage compensates a direct coin alternative', async () => {
         addCoins: async (g, u, n) => paid.push(n),
     })
     assert.equal(result.reason, 'api-error')
-    assert.deepEqual(paid, [500, -500])
+    assert.deepEqual(paid, [], 'sin reclamo guardado no se paga nada')
     assert.deepEqual(doc.drops[created.code].claims, [])
 })
 
@@ -1436,4 +1436,51 @@ test('a burst of twenty claims queues all waiters and awards each user only once
     assert.equal(results.filter(r => r.ok).length, 3)
     assert.equal(doc.drops[created.code].claims.length, 3)
     assert.equal(Object.values(doc.users).reduce((sum, u) => sum + u.xp, 0), 15000)
+})
+
+test("monedas: el reclamo se guarda antes de pagar y nunca se cobra dos veces", async () => {
+    const doc = { _id: "g", users: {}, drops: {}, settings: {} }
+    const client = fakeClient(doc)
+    const created = await Drops.createDrop(client, "g", { amount: 100, maxClaims: 5, durationMin: 60, kind: "coins", boatAvailable: true })
+    const drop = () => doc.drops[created.code]
+    const paid = []
+    const claim = (user, addCoins) => Drops.claimDrop(client, "g", created.code, user, Date.now(), { addCoins })
+    const pay = async (g, u, n) => { assert.ok(drop().claims.includes(u), "reservado antes de pagar"); paid.push([u, n]) }
+
+    // Falla la base de datos justo después de pagar
+    const update = client.db.update
+    assert.equal((await claim("u1", async (...args) => {
+        await pay(...args)
+        client.db.update = () => ({ exec: async () => { throw new Error("mongo caído") } })
+    })).ok, true)
+    client.db.update = update
+    assert.ok(drop().claimPending.u1, "queda marcado para revisar")
+    assert.equal((await claim("u1", pay)).reason, "already")
+
+    // UnbelievaBoat no responde: no se sabe si pagó
+    const timeout = async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError") }
+    assert.equal((await claim("u2", timeout)).reason, "pending")
+    assert.equal((await claim("u2", pay)).reason, "already")
+
+    // Rechazo claro: se libera y se puede reintentar
+    assert.equal((await claim("u3", async () => { throw new Error("boat-429") })).reason, "api-error")
+    assert.equal(drop().claimPending.u3, undefined)
+    assert.equal((await claim("u3", pay)).ok, true)
+    assert.equal(drop().claimPending.u3, undefined)
+    assert.deepEqual(paid, [["u1", 100], ["u3", 100]])
+})
+
+test("pack: si no se puede deshacer lo entregado, el reclamo queda pendiente", async () => {
+    const doc = { _id: "g", users: {}, drops: {}, settings: {} }
+    const client = fakeClient(doc)
+    const created = await Drops.createDrop(client, "g", {
+        kind: "bundle", prizes: { xp: 50, coins: 100, items: [{ id: "a", qty: 1 }] }, maxClaims: 2, durationMin: 60, boatAvailable: true,
+    })
+    const result = await Drops.claimDrop(client, "g", created.code, "u1", Date.now(), {
+        addCoins: async (g, u, n) => { if (n < 0) throw new Error("boat-500") },
+        addItem: async () => { throw new Error("boat-500") },
+    })
+    assert.equal(result.reason, "pending")
+    assert.deepEqual(doc.drops[created.code].claims, ["u1"])
+    assert.equal(doc.users.u1?.xp || 0, 0)
 })

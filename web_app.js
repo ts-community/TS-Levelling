@@ -518,6 +518,7 @@ async function handleDropClaim(req, res) {
             members: ids.map(id => ({
                 id, name: staffData.names[id], avatar: staffData.avatars?.[id],
                 date: drop.claimTimes?.[id] ? fmtDate(drop.claimTimes[id]) : null,
+                pending: !!drop.claimPending?.[id],
             })),
             details: rewardsDetail(drop) + reserveDetail(drop),
             drops,
@@ -626,6 +627,18 @@ async function handleDropClaim(req, res) {
         }))
     }
 
+    // Entregado sin confirmar: el reclamo está guardado y lo revisa el staff
+    const pendingPage = d => res.send(renderCelebrationPage({
+        title: d.name,
+        message: "Tu reclamo está <strong>guardado</strong>, pero no hemos podido confirmar que el premio haya llegado. Compruébalo en unos minutos y, si falta algo, avisa al staff: no hace falta volver a reclamarlo.",
+        badge: "hourglass",
+        kicker: "Por confirmar",
+        status: "warning",
+        celebration: false,
+        detailsHtml: dropDetails(d, Drops.claimsLeft(d)),
+        actionsHtml: serverButtons,
+    }))
+    if (check.reason === "already" && drop.claimPending?.[String(user.id)]) return pendingPage(drop)
     if (check.reason === "already") {
         return res.send(renderCelebrationPage({
             title: drop.name,
@@ -644,6 +657,7 @@ async function handleDropClaim(req, res) {
         const current = claimed.drop || drop
         const currentLeft = Drops.claimsLeft(current)
 
+        if (claimed.reason === "pending") return pendingPage(current)
         if (claimed.reason === "not-allowed") {
             return res.status(403).send(renderCelebrationPage({
                 title: drop.name,
