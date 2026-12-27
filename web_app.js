@@ -960,7 +960,7 @@ app.post("/api/settings", async function(req, res) {
             if (!await resetXp(client, guildID)) return res.apiError("No data!")
             return res.end("All XP reset!")
         } catch (error) {
-            console.error(`Could not reset XP for ${guildID}:`, error)
+            console.error("Could not reset XP for %s:", guildID, error)
             return res.status(500).send({ apiError: true, message: "No se pudo reiniciar la XP. Inténtalo de nuevo." })
         }
     }
