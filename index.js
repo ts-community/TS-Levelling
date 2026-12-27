@@ -71,6 +71,12 @@ function wait(milliseconds) {
     return new Promise(resolve => setTimeout(resolve, milliseconds))
 }
 
+// Solo la ficha de un miembro. Los eventos frecuentes (reacciones, voz) no deben
+// traerse el documento entero del servidor, que ocupa alrededor de 1 MB.
+function fetchUserData(guildId, userId) {
+    return client.db.fetch(guildId, [`users.${userId}`]).exec().catch(() => null)
+}
+
 function hasRetainedProgress(userData, settings) {
     const xp = Number(userData?.xp)
     const minimumXp = client.globalTools.xpForLevel(memberRetentionMinLevel, settings)
@@ -691,7 +697,7 @@ async function handlePoketwoCatch(message) {
             $inc: { [`users.${catcherId}.pokemonCaught`]: 1 }
         }).exec().catch(() => null)
 
-        const fresh = await client.db.fetch(message.guild.id).exec().catch(() => null)
+        const fresh = await fetchUserData(message.guild.id, catcherId)
         const userData = fresh?.users?.[catcherId] || { pokemonCaught: 1 }
         const caughtNow = Number(userData.pokemonCaught) || 1
         const pokemonRecord = recordsCatalog.allRecords().find(x => x.record.id === "pokemon")?.record
@@ -736,7 +742,7 @@ client.on("messageReactionAdd", async (reaction, user) => {
         const guildId = full.guild.id
         await client.db.update(guildId, { $inc: { [`users.${user.id}.reactionsSent`]: 1 } }).exec().catch(() => {})
         try {
-            const server = await client.db.fetch(guildId).exec().catch(() => null)
+            const server = await fetchUserData(guildId, user.id)
             const userData = server?.users?.[user.id] || { reactionsSent: 1 }
             const sentNow = Number(userData.reactionsSent) || 1
             const byId = Object.fromEntries(recordsCatalog.allRecords().map(({ record }) => [record.id, record]))
@@ -758,7 +764,7 @@ client.on("messageReactionAdd", async (reaction, user) => {
             if (!recordTracker.isValidReceivedReaction(full, user)) return
             const authorId = String(full.author.id)
             await client.db.update(guildId, { $inc: { [`users.${authorId}.reactionsReceived`]: 1 } }).exec().catch(() => {})
-            const fresh = await client.db.fetch(guildId).exec().catch(() => null)
+            const fresh = await fetchUserData(guildId, authorId)
             const receivedNow = Number(fresh?.users?.[authorId]?.reactionsReceived) || 1
             const receivedRecord = recordsCatalog.allRecords().find(x => x.record.id === "reactions_received")?.record
             if (!receivedRecord) return
@@ -809,7 +815,7 @@ client.on("voiceStateUpdate", async (oldState, newState) => {
         // Salida del canal anterior: acumular minutos si contaba.
         if (oldChannelId) {
             const session = voiceSessions.get(key)
-            const storedServer = await client.db.fetch(guild.id).exec().catch(() => null)
+            const storedServer = await fetchUserData(guild.id, userId)
             const storedStartedAt = Number(storedServer?.users?.[userId]?.voiceStartedAt) || 0
             const joinedAt = session?.channelId === oldChannelId
                 ? session.joinedAt
@@ -823,7 +829,7 @@ client.on("voiceStateUpdate", async (oldState, newState) => {
                     if (minutes > 0) update.$inc = { [`users.${userId}.voiceMinutes`]: minutes }
                     await client.db.update(guild.id, update).exec().catch(() => {})
                     if (minutes > 0) {
-                        const server = await client.db.fetch(guild.id).exec().catch(() => null)
+                        const server = await fetchUserData(guild.id, userId)
                         const total = Number(server?.users?.[userId]?.voiceMinutes) || minutes
                         const unlocked = recordTracker.unlockedIdSet(server?.users?.[userId])
                         for (const t of recordTracker.newlyReachedThresholds(voiceRecords.voice_time, total, unlocked)) {
@@ -849,7 +855,7 @@ client.on("voiceStateUpdate", async (oldState, newState) => {
                     $addToSet: { [`users.${userId}.voiceJoined`]: String(newChannelId) },
                     $set: { [`users.${userId}.voiceStartedAt`]: now },
                 }).exec().catch(() => {})
-                const server = await client.db.fetch(guild.id).exec().catch(() => null)
+                const server = await fetchUserData(guild.id, userId)
                 const joined = new Set([].concat(server?.users?.[userId]?.voiceJoined || []))
                 joined.add(String(newChannelId))
                 const unlocked = recordTracker.unlockedIdSet(server?.users?.[userId])
@@ -878,7 +884,7 @@ client.on("voiceStateUpdate", async (oldState, newState) => {
 client.on("guildMemberRemove", async member => {
     memberFetchState.delete(member.guild.id)
     try {
-        const server = await client.db.fetch(member.guild.id).exec()
+        const server = await client.db.fetch(member.guild.id, ["settings", `users.${member.id}`]).exec()
         const userData = server?.users?.[member.id]
         if (!userData || hasRetainedProgress(userData, server.settings)) return
 
