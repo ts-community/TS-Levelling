@@ -1484,3 +1484,32 @@ test("pack: si no se puede deshacer lo entregado, el reclamo queda pendiente", a
     assert.deepEqual(doc.drops[created.code].claims, ["u1"])
     assert.equal(doc.users.u1?.xp || 0, 0)
 })
+
+test("pack: si falla, no quita un rol que el miembro ya tenía", async () => {
+    const doc = { _id: "g", users: {}, drops: {}, settings: {} }
+    const client = fakeClient(doc)
+    const role = "123456789012345678"
+    const created = await Drops.createDrop(client, "g", {
+        kind: "bundle", prizes: { roles: [{ id: role, name: "Ev" }], items: [{ id: "a", qty: 1 }] }, maxClaims: 5, durationMin: 60, boatAvailable: true,
+    })
+    const roles = { conRol: new Set([role]), sinRol: new Set() }
+    const deps = {
+        grantRole: async (c, g, u, r) => roles[u].has(r) ? { ok: true, already: true } : (roles[u].add(r), { ok: true }),
+        revokeRole: async (c, g, u, r) => { roles[u].delete(r) },
+        addItem: async () => { throw new Error("boat-500") },
+    }
+    for (const user of ["conRol", "sinRol"]) {
+        assert.equal((await Drops.claimDrop(client, "g", created.code, user, Date.now(), deps)).reason, "api-error")
+    }
+    assert.equal(roles.conRol.has(role), true)
+    assert.equal(roles.sinRol.has(role), false)
+})
+
+test("dar un rol que ya se tiene no hace cambios y lo indica", async () => {
+    let added = 0
+    const guild = { roles: { cache: new Map([["r", { id: "r", position: 1 }]]) }, members: { fetch: async () => ({ roles: { cache: new Map([["r", {}]]), add: async () => { added++ } } }) } }
+    const cl = { guilds: { cache: new Map([["g", guild]]) } }
+    const client = { shard: { broadcastEval: async (fn, { context }) => [await fn(cl, context)] } }
+    assert.deepEqual(await Drops.grantDropRole(client, "g", "u", "r"), { ok: true, already: true })
+    assert.equal(added, 0)
+})
