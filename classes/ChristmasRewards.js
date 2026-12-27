@@ -1,4 +1,5 @@
 const Drops = require('./Drops')
+const { periodXpUpdate, periodFields } = require('./PeriodXp')
 const { guild } = require('./ChristmasMissions')
 const { eventRoleIds } = require('../config.json')
 const roles = {
@@ -106,13 +107,9 @@ async function deliver(client, collection, day, user, _id, deps) {
     }
     if (prize.xp) {
         try {
-            // As with /drops, increment all three totals in one operation.
-            const prefix = 'users.' + user + '.'
-            const updated = await client.db.update(guild, { $inc: {
-                [prefix + 'xp']: prize.xp,
-                [prefix + 'monthlyXP']: prize.xp,
-                [prefix + 'dailyXP']: prize.xp,
-            } }, { projection: { _id: 1 } }).exec()
+            // Igual que en /drops: los tres totales a la vez y en el periodo actual.
+            const saved = await client.db.fetch(guild, periodFields(user)).exec()
+            const updated = saved && await client.db.update(guild, periodXpUpdate(user, prize.xp, saved.users?.[user]), { projection: { _id: 1 } }).exec()
             if (!updated) throw Error('guild-not-found')
         } catch (error) {
             console.error('[navidad] Revisar XP', _id, error.message)
