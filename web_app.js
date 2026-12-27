@@ -652,6 +652,22 @@ async function handleDropClaim(req, res) {
         }))
     }
 
+    // Abrir el enlace solo enseña el premio. Se reclama con el botón (POST, que
+    // pasa por csrfGuard): así ni una precarga ni un enlace ajeno gastan el uso.
+    if (req.method !== "POST") {
+        res.set("Cache-Control", "no-store")
+        return res.send(renderCelebrationPage({
+            title: drop.name,
+            message: `Tienes disponible <strong>${dropPrize(drop)}</strong>. Pulsa el botón para llevártelo.`,
+            badge: "gift",
+            kicker: "Disponible",
+            status: "login",
+            celebration: "soft",
+            detailsHtml: dropDetails(drop, left),
+            actionsHtml: `<form method="post" onsubmit="this.querySelector('button').disabled = true"><button type="submit">Reclamar</button></form>`,
+        }))
+    }
+
     const claimed = await timed("claim", () => Drops.claimDrop(client, guildId, code, String(user.id)))
     if (!claimed.ok) {
         const current = claimed.drop || drop
@@ -716,7 +732,7 @@ async function handleDropClaim(req, res) {
                 status: "error",
                 celebration: false,
                 detailsHtml: dropDetails(current, currentLeft),
-                actionsHtml: `<a class="btn-primary" href="">Reintentar</a>`,
+                actionsHtml: `<a class="btn-primary" href="${loginNext}">Reintentar</a>`,
             }))
         }
         if (claimed.reason === "missing") {
@@ -756,6 +772,7 @@ async function handleDropClaim(req, res) {
 
 
 app.get("/drop/:guild/:code", dropRateLimit, handleDropClaim)
+app.post("/drop/:guild/:code", dropRateLimit, handleDropClaim)
 // En el subdominio de drops la ruta es corta: drops.tscommunity.es/<guild>/<CODE>.
 // Fuera de él redirige a la completa para no duplicar URLs.
 app.get("/:guild(\\d{10,30})/:code([A-Za-z0-9]{6,12})", function(req, res, next) {
@@ -763,6 +780,7 @@ app.get("/:guild(\\d{10,30})/:code([A-Za-z0-9]{6,12})", function(req, res, next)
     if (dropsHost && req.hostname === dropsHost) return dropRateLimit(req, res, () => handleDropClaim(req, res))
     return res.redirect(`/drop/${req.params.guild}/${req.params.code}`)
 })
+app.post("/:guild(\\d{10,30})/:code([A-Za-z0-9]{6,12})", dropRateLimit, handleDropClaim)
 
 if (auth.supportURL) app.get("/support", (req, res) => res.redirect(auth.supportURL))
 if (auth.changelogURL) app.get("/changelog", (req, res) => res.redirect(auth.changelogURL))
@@ -1744,13 +1762,15 @@ app.get("/api", function(req, res) { res.send("ඞ") })
 // acepta tanto en el subdominio de drops como en la web principal (si un
 // enlace corto acaba aquí, igualmente se reclama en vez de dar 404). Va al
 // final para no pisar ninguna ruta fija (/rank, /logout…).
-app.get("/:code([A-Za-z0-9]{6,12})", function(req, res, next) {
+function shortDropLink(req, res, next) {
     // Rutas fijas que pueden no existir según config (support/changelog) no
     // son códigos de drop aunque tengan la misma longitud.
     if (/^(support|changelog|servers|logout|discord|auth|easteregg|api)$/i.test(req.params.code)) return next()
     req.params.guild = Drops.MAIN_GUILD_ID
     return dropRateLimit(req, res, () => handleDropClaim(req, res))
-})
+}
+app.get("/:code([A-Za-z0-9]{6,12})", shortDropLink)
+app.post("/:code([A-Za-z0-9]{6,12})", shortDropLink)
 
 app.get("*", function(req, res) { res.status(404); sendPage(res, "404", "/404") })
 

@@ -484,7 +484,7 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     gap: 0.75rem;
                     flex-wrap: wrap;
                 }
-                .actions a {
+                .actions :is(a, button) {
                     position: relative;
                     overflow: hidden;
                     display: inline-flex;
@@ -503,8 +503,13 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     box-shadow: 0 14px 32px rgba(var(--accent-rgb), 0.28), inset 0 1px 0 rgba(255,255,255,.35);
                     transition: transform 0.18s ease, filter 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
                     -webkit-tap-highlight-color: transparent;
+                    border: 0;
+                    font-family: inherit;
+                    cursor: pointer;
                 }
-                .actions a::after {
+                .actions form { display: contents; }
+                .actions button:disabled { opacity: .6; cursor: progress; }
+                .actions :is(a, button)::after {
                     content: "";
                     position: absolute;
                     inset: 0;
@@ -512,9 +517,9 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     transform: translateX(-120%);
                     transition: transform .7s ease;
                 }
-                .actions a:hover { transform: translateY(-2px); filter: brightness(1.07); box-shadow: 0 18px 38px rgba(var(--accent-rgb), 0.38), inset 0 1px 0 rgba(255,255,255,.35); }
-                .actions a:hover::after { transform: translateX(120%); }
-                .actions a:active { transform: translateY(0) scale(.98); }
+                .actions :is(a, button):hover { transform: translateY(-2px); filter: brightness(1.07); box-shadow: 0 18px 38px rgba(var(--accent-rgb), 0.38), inset 0 1px 0 rgba(255,255,255,.35); }
+                .actions :is(a, button):hover::after { transform: translateX(120%); }
+                .actions :is(a, button):active { transform: translateY(0) scale(.98); }
                 .actions a.secondary {
                     background: #0d1424;
                     color: var(--text);
@@ -529,7 +534,7 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     filter: none;
                     box-shadow: 0 10px 26px rgba(var(--accent-rgb), 0.18);
                 }
-                a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+                :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
                 @media (forced-colors: active) { h1 { background: none; -webkit-text-fill-color: CanvasText; color: CanvasText; } }
 
                 canvas {
@@ -570,7 +575,7 @@ function renderCelebrationPage({ title, message, badge = "gift", kicker = "", st
                     .rewardRow small { max-width: none; text-align: left; font-size: 0.98rem; }
                     .claimBar { height: 12px; }
                     .actions { flex-direction: column; align-items: stretch; gap: 0.7rem; margin-top: 1.7rem; }
-                    .actions a { width: 100%; min-height: 60px; font-size: 1.14rem; padding: 1rem 1.4rem; }
+                    .actions :is(a, button) { width: 100%; min-height: 60px; font-size: 1.14rem; padding: 1rem 1.4rem; }
                 }
                 @media (max-width: 380px) {
                     .card { padding: 1.6rem 1rem 1.3rem; }
