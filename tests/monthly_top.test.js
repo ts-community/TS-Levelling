@@ -350,14 +350,15 @@ test("la votación solo nomina staff y ordena por actividad del mes", () => {
 })
 
 test("el anuncio de apertura incluye el plazo y el enlace a la web", () => {
-    const text = MonthlyTop.buildStaffVoteContent(
-        "2026-11",
-        new Date("2026-11-30T22:59:00Z"),
-    )
-    assert.match(text, /^@everyone/)
-    assert.match(text, /STAFF DEL MES - NOVIEMBRE DE 2026/)
-    assert.match(text, /Votar en la web/)
-    assert.match(text, /panel\.tscommunity\.es\/votacion/)
+    const payload = MonthlyTop.buildStaffVoteMessage("2026-11", new Date("2026-11-30T22:59:00Z"))
+    const embed = payload.embeds[0].toJSON()
+    const button = payload.components[0].toJSON().components[0]
+    assert.equal(payload.content, "@everyone")
+    assert.match(embed.title, /Staff del Mes · Noviembre de 2026/)
+    assert.match(embed.fields[0].value, /30 de noviembre a las 23:59/)
+    assert.equal(button.label, "Votar en la web")
+    assert.equal(button.url, "https://panel.tscommunity.es/votacion")
+    assert.equal(payload.enforceNonce, true)
 })
 
 test("el ganador web se decide por votos y el desempate conserva los criterios mensuales", async () => {
@@ -401,11 +402,12 @@ test("el ganador web se decide por votos y el desempate conserva los criterios m
                 { id: "s2", label: "Staff Dos", votes: 5 },
             ],
         }),
-    })
+    }, true)
     assert.equal(result.winnerId, "s2")
     assert.equal(result.tieBreak, true)
     assert.equal(result.winnerVotes, 5)
-    assert.match(sent[0].content, /Staff del Mes es <@s2>/)
+    assert.match(sent[0].content, /<@s2>/)
+    assert.deepEqual(sent[0].allowedMentions.users, ["s2"])
     assert.equal(sent[0].reply.messageReference, "poll-message")
 })
 
@@ -450,7 +452,7 @@ test("las encuestas de Discord ya abiertas antes del cambio pueden cerrarse sin 
         db: { update: () => ({ exec: async () => {} }) },
     }
 
-    const result = await MonthlyTop.resolveStaffVote(client, { id: "g1" }, server, "2026-11")
+    const result = await MonthlyTop.resolveStaffVote(client, { id: "g1" }, server, "2026-11", undefined, true)
 
     assert.equal(result.winnerId, "s2")
     assert.equal(result.resultsFinalized, true)
@@ -492,14 +494,140 @@ test("la apertura anuncia el enlace y registra candidatos y votantes en la API",
         "2026-11",
         new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
         api,
+        true,
     )
 
     assert.equal(result.vote.messageId, "message-1")
     assert.equal(sent.length, 1)
-    assert.match(sent[0].content, /panel\.tscommunity\.es\/votacion/)
+    assert.equal(sent[0].content, "@everyone")
+    assert.equal(openPayload.candidates[0].role, "Administrador")
     assert.ok(sent[0].allowedMentions.parse.includes("everyone"))
     assert.deepEqual(openPayload.candidates.map(candidate => candidate.id), ["s1"])
     assert.deepEqual(openPayload.voters.map(voter => voter.id), ["s2", "s3", "s1"])
     assert.equal(openPayload.period, "2026-11")
     assert.equal(updates[0].data.$set["info.monthlyStaffVote"].period, "2026-11")
+})
+
+test("solo diciembre de 2026 empieza el 28 y se respetan los cambios de hora de Madrid", () => {
+    const { getStaffVoteWindow } = require("../classes/StaffVoteSchedule.js")
+    for (const [period, start, end] of [
+        ["2026-12", "2026-12-27T23:00Z", "2026-12-31T22:59:59.999Z"],
+        ["2027-01", "2027-01-28T23:00Z", "2027-01-31T22:59:59.999Z"],
+        ["2027-02", "2027-02-25T23:00Z", "2027-02-28T22:59:59.999Z"],
+        ["2027-04", "2027-04-27T22:00Z", "2027-04-30T21:59:59.999Z"],
+        ["2027-10", "2027-10-28T22:00Z", "2027-10-31T22:59:59.999Z"],
+        ["2027-12", "2027-12-28T23:00Z", "2027-12-31T22:59:59.999Z"],
+        ["2028-02", "2028-02-26T23:00Z", "2028-02-29T22:59:59.999Z"],
+    ]) {
+        assert.deepEqual(getStaffVoteWindow(new Date(start)), {
+            period, openAt: new Date(start), closeAt: new Date(end),
+        })
+    }
+    assert.equal(getStaffVoteWindow(new Date("2026-12-31T23:00Z")).period, "2027-01")
+})
+
+function voteFixture() {
+    const server = { info: {}, users: {} }
+    const guild = { id: "g1" }
+    const members = new Map([["s1", makeStaffMember("s1", "Uno", [MonthlyTop.STAFF_CANDIDATE_ROLE_IDS[2]])]])
+    const period = "2026-12"
+    const closeAt = new Date(Date.now() + 86400000)
+    const calls = []
+    const client = {
+        channels: {
+            fetch: async () => {
+                calls.push("channel")
+                return { guild, isTextBased: () => true, send: async () => {
+                    calls.push("send")
+                    return { id: "opening" }
+                } }
+            },
+        },
+        db: { update: (id, { $set }) => ({ exec: async () => {
+            if ($set["info.monthlyStaffVote"]) {
+                server.info.monthlyStaffVote = structuredClone($set["info.monthlyStaffVote"])
+                calls.push("save")
+            } else {
+                server.info.monthlyStaffVote.messageId = $set["info.monthlyStaffVote.messageId"]
+                calls.push("saveId")
+            }
+        } }) },
+    }
+    const api = {
+        openMonthlyVote: async () => {
+            calls.push("open")
+            return { status: "open", closesAt: closeAt.toISOString() }
+        },
+        closeMonthlyVote: async () => {
+            calls.push("close")
+            return { results: [{ id: "s1", label: "Uno", votes: 1 }] }
+        },
+    }
+    return {
+        calls, client, server, api,
+        open: enabled => MonthlyTop.startStaffVote(client, guild, server, members, period, closeAt, api, enabled),
+        close: enabled => MonthlyTop.resolveStaffVote(client, guild, server, period, api, enabled),
+    }
+}
+
+test("por defecto abre y cierra en la web sin tocar Discord ni repetir la operación", async t => {
+    const previous = process.env.STAFF_VOTE_MESSAGES_ENABLED
+    t.after(() => {
+        if (previous === undefined) delete process.env.STAFF_VOTE_MESSAGES_ENABLED
+        else process.env.STAFF_VOTE_MESSAGES_ENABLED = previous
+    })
+    delete process.env.STAFF_VOTE_MESSAGES_ENABLED
+    const f = voteFixture()
+    assert.equal((await f.open()).vote.messageId, null)
+    assert.equal((await f.open()).skipped, true)
+    assert.equal((await f.close()).winnerId, "s1")
+    assert.equal((await f.close(true)).resultsFinalized, true)
+    assert.equal((await f.open(true)).skipped, true)
+    assert.deepEqual(f.calls, ["open", "save", "close", "save"])
+})
+
+test("activar los avisos después de abrir publica una vez sin volver a crear la votación", async () => {
+    const f = voteFixture()
+    await f.open(false)
+    assert.equal((await f.open(true)).vote.messageId, "opening")
+    assert.equal((await f.open(true)).skipped, true)
+    await f.close(false)
+    assert.deepEqual(f.calls, ["open", "save", "channel", "send", "saveId", "close", "save"])
+})
+
+test("un fallo del canal permite reintentar el aviso y no bloquea el resultado", async () => {
+    const f = voteFixture()
+    const channels = f.client.channels
+    f.client.channels = { fetch: async () => null }
+    assert.match((await f.open(true)).error, /canal/)
+    assert.equal(f.server.info.monthlyStaffVote.source, "web")
+    f.client.channels = channels
+    await f.open(true)
+    f.client.channels = { fetch: async () => null }
+    assert.equal((await f.close(true)).winnerId, "s1")
+    assert.equal(f.server.info.monthlyStaffVote.resultsFinalized, true)
+    assert.deepEqual(f.calls, ["open", "save", "channel", "send", "saveId", "close", "save"])
+})
+
+test("no anuncia si la API devuelve un periodo ya cerrado o falla al guardar", async () => {
+    const f = voteFixture()
+    f.api.openMonthlyVote = async () => ({ status: "closed" })
+    assert.ok((await f.open(true)).error)
+    assert.deepEqual(f.calls, [])
+    const other = voteFixture()
+    other.client.db.update = () => { throw new Error("offline") }
+    assert.equal((await other.open(true)).error, "offline")
+    assert.deepEqual(other.calls, ["open"])
+})
+
+test("sin votos no hay ganador ni mención", async () => {
+    const f = voteFixture()
+    await f.open(false)
+    f.api.closeMonthlyVote = async () => ({ results: [{ id: "s1", votes: 0 }] })
+    const vote = await f.close(true)
+    assert.equal(vote.winnerId, null)
+    const result = MonthlyTop.buildStaffVoteResult(vote)
+    assert.match(result.content, /sin votos/)
+    assert.deepEqual(result.allowedMentions.users, [])
+    assert.deepEqual(f.calls, ["open", "save", "save"])
 })

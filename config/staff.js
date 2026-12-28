@@ -9,12 +9,14 @@ const STAFF_ROLE_IDS = [
     "1107331844866846770", // Staff en Pruebas
 ]
 
-const STAFF_CANDIDATE_ROLE_IDS = [
-    "1106553536839422022", // Administrador
-    "1202685031219200040", // Instructor
-    "1107329826982989906", // Moderador
-    "1577092700136808468", // Ayudante
-]
+// Nombres exactos que acepta TS-API, en orden de prioridad si se tienen varios roles.
+const STAFF_CANDIDATE_ROLES = {
+    "1106553536839422022": "Administrador",
+    "1202685031219200040": "Instructor",
+    "1107329826982989906": "Moderador",
+    "1577092700136808468": "Ayudante",
+}
+const STAFF_CANDIDATE_ROLE_IDS = Object.keys(STAFF_CANDIDATE_ROLES)
 
 const DROP_MANAGER_ROLE_IDS = [
     "1106553480803516437",
@@ -23,4 +25,4 @@ const DROP_MANAGER_ROLE_IDS = [
     "1202685031219200040",
 ]
 
-module.exports = { STAFF_ROLE_IDS, STAFF_CANDIDATE_ROLE_IDS, DROP_MANAGER_ROLE_IDS }
+module.exports = { STAFF_ROLE_IDS, STAFF_CANDIDATE_ROLES, STAFF_CANDIDATE_ROLE_IDS, DROP_MANAGER_ROLE_IDS }

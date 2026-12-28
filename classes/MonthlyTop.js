@@ -1,12 +1,16 @@
 const {
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
     ContainerBuilder,
+    EmbedBuilder,
     MessageFlags,
     SeparatorBuilder,
     SeparatorSpacingSize,
     TextDisplayBuilder,
 } = require("discord.js")
 const Drops = require("./Drops.js")
-const { STAFF_ROLE_IDS, STAFF_CANDIDATE_ROLE_IDS } = require("../config/staff.js")
+const { STAFF_ROLE_IDS, STAFF_CANDIDATE_ROLE_IDS, STAFF_CANDIDATE_ROLES } = require("../config/staff.js")
 const StaffMonthlyVoteApi = require("./StaffMonthlyVoteApi.js")
 
 const MAIN_GUILD_ID = Drops.MAIN_GUILD_ID
@@ -20,7 +24,6 @@ const LEGACY_STAFF_TOP_ROLES = [
     "1566503915825004696",
 ]
 const STAFF_VOTE_CHANNEL_ID = "1160813323655331850"
-const STAFF_VOTE_DAYS_BEFORE_END = 3
 const STAFF_VOTE_URL = "https://panel.tscommunity.es/votacion"
 
 const XP_EMOJI_FALLBACK = "<:XP:1566510335123259442>"
@@ -176,10 +179,6 @@ function hasStaffRole(member) {
     return Boolean(member?.roles?.cache?.some(role => STAFF_ROLE_IDS.includes(role.id)))
 }
 
-function hasStaffCandidateRole(member) {
-    return Boolean(member?.roles?.cache?.some(role => STAFF_CANDIDATE_ROLE_IDS.includes(role.id)))
-}
-
 function truncatePollText(text, max = 55) {
     const clean = String(text || "").replace(/\s+/g, " ").trim()
     return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean
@@ -227,9 +226,10 @@ function buildStaffCandidates(server, members, period) {
     const candidates = []
 
     for (const member of source) {
-        if (!member?.id || member.user?.bot || !hasStaffCandidateRole(member)) continue
+        if (!member?.id || member.user?.bot) continue
+        const roleId = STAFF_CANDIDATE_ROLE_IDS.find(id => member.roles?.cache?.some(role => role.id === id))
+        if (!roleId) continue
         const stats = monthlyUserStats(server, period, member.id)
-        const role = member.roles?.cache?.find?.(item => STAFF_CANDIDATE_ROLE_IDS.includes(item.id))
         candidates.push({
             id: String(member.id),
             label: truncatePollText(member.displayName || member.user?.username || member.id),
@@ -237,7 +237,7 @@ function buildStaffCandidates(server, members, period) {
             avatarUrl: typeof member.displayAvatarURL === "function"
                 ? member.displayAvatarURL({ extension: "png", size: 128 })
                 : "",
-            role: role?.name || "",
+            role: STAFF_CANDIDATE_ROLES[roleId],
             joinedTimestamp: Number(member.joinedTimestamp) || 0,
             ...stats,
         })
@@ -255,7 +255,8 @@ function buildStaffCandidates(server, members, period) {
         let label = candidate.label
         let suffix = 2
         while (usedLabels.has(label)) {
-            label = truncatePollText(`${candidate.label} (${suffix++})`)
+            const ending = ` (${suffix++})`
+            label = truncatePollText(candidate.label, 55 - ending.length) + ending
         }
         usedLabels.add(label)
         return { ...candidate, label }
@@ -286,18 +287,48 @@ function formatVoteClose(closeAt) {
     }).format(closeAt)
 }
 
-function buildStaffVoteContent(period, closeAt) {
-    const monthName = capitalize(getSpanishMonthName(period))
-    return [
-        "@everyone",
-        "",
-        `# 🛠️ STAFF DEL MES - ${monthName.toUpperCase()}`,
-        "",
-        "La votación ya está abierta. Podéis elegir a una persona entre las candidaturas.",
-        `Cierra el **${formatVoteClose(closeAt)}** (hora peninsular).`,
-        "",
-        `[Votar en la web](${STAFF_VOTE_URL})`,
-    ].join("\n")
+function buildStaffVoteMessage(period, closeAt) {
+    const embed = new EmbedBuilder()
+        .setColor(0x43cba0)
+        .setTitle(`🛡️ Staff del Mes · ${capitalize(getSpanishMonthName(period))}`)
+        .setDescription("¿Quién ha destacado este mes por su trabajo en el servidor?\n\nElegid a **una persona** del equipo en el panel de TS. Solo podéis votar una vez.")
+        .addFields({ name: "Fin de la votación", value: `${formatVoteClose(closeAt)} (hora peninsular)` })
+    const button = new ButtonBuilder()
+        .setStyle(ButtonStyle.Link)
+        .setLabel("Votar en la web")
+        .setURL(STAFF_VOTE_URL)
+    return {
+        content: "@everyone",
+        embeds: [embed],
+        components: [new ActionRowBuilder().addComponents(button)],
+        allowedMentions: { parse: ["everyone"] },
+        nonce: `staff-open-${period}`,
+        enforceNonce: true,
+    }
+}
+
+function buildStaffVoteResult(vote) {
+    const title = `## 🏆 Staff del Mes · ${capitalize(getSpanishMonthName(vote.period))}`
+    const result = vote.winnerId
+        ? `Habéis elegido a <@${vote.winnerId}> como **Staff del Mes**. ¡Enhorabuena y gracias por tu trabajo!`
+        : "La votación ha terminado sin votos. Este mes el reconocimiento queda desierto."
+    return {
+        content: `${title}\n${result}`,
+        reply: { messageReference: vote.messageId, failIfNotExists: false },
+        allowedMentions: { parse: [], users: vote.winnerId ? [String(vote.winnerId)] : [], repliedUser: false },
+        nonce: `staff-result-${vote.period}`,
+        enforceNonce: true,
+    }
+}
+
+function staffVoteMessagesEnabled() {
+    return process.env.STAFF_VOTE_MESSAGES_ENABLED === "1"
+}
+
+function shouldSkipStaffVote(vote, period, messagesEnabled = staffVoteMessagesEnabled()) {
+    if (vote?.period !== period) return false
+    if (vote.closedAt || vote.winnerId || vote.resultsFinalized) return true
+    return vote.source === "web" && Boolean(vote.messageId || !messagesEnabled || vote.closesAt <= Date.now())
 }
 
 async function closeLegacyStaffPolls(channel, vote) {
@@ -317,66 +348,73 @@ async function closeLegacyStaffPolls(channel, vote) {
     }
 }
 
-async function startStaffVote(client, guild, server, members, period, closeAt, api = StaffMonthlyVoteApi) {
+async function startStaffVote(client, guild, server, members, period, closeAt, api = StaffMonthlyVoteApi, messagesEnabled = staffVoteMessagesEnabled()) {
     const existing = server?.info?.monthlyStaffVote
-    if (existing?.period === period && existing?.source === "web" && existing?.messageId) {
+    if (shouldSkipStaffVote(existing, period, messagesEnabled) || closeAt.getTime() <= Date.now()) {
         return { skipped: true, vote: existing }
     }
 
-    const candidates = buildStaffCandidates(server, members, period)
-    if (!candidates.length) {
-        return { error: "no hay candidatos de staff", candidates }
-    }
-
-    const channel = await resolveChannel(client, STAFF_VOTE_CHANNEL_ID)
-    if (!channel || channel.guild?.id !== guild.id || !channel.isTextBased()) {
-        return { error: "no se encontró el canal de la votación" }
-    }
-
+    let vote = existing?.period === period && existing.source === "web" ? existing : null
     try {
-        const voters = buildStaffVoters(members)
-        if (!voters.length) return { error: "no hay votantes de staff", candidates }
-        await api.openMonthlyVote({
-            period,
-            closesAt: closeAt.toISOString(),
-            candidates: candidates.map(({ id, label, name, avatarUrl, role }) =>
-                ({ id, label, name, avatarUrl, role })),
-            voters,
-        })
-        if (existing?.period === period) await closeLegacyStaffPolls(channel, existing)
-
-        const infoMessage = await channel.send({
-            content: buildStaffVoteContent(period, closeAt),
-            allowedMentions: { parse: ["everyone"], roles: [] },
-        })
-        const vote = {
-            source: "web",
-            period,
-            channelId: channel.id,
-            messageId: infoMessage.id,
-            candidates,
-            openedAt: Date.now(),
-            closesAt: closeAt.getTime(),
-            winnerId: null,
-            winnerLabel: null,
-            winnerVotes: null,
-            tieBreak: false,
-            results: [],
+        if (!vote) {
+            const candidates = buildStaffCandidates(server, members, period)
+            if (!candidates.length) return { error: "no hay candidatos de staff", candidates }
+            const voters = buildStaffVoters(members)
+            if (!voters.length) return { error: "no hay votantes de staff", candidates }
+            const response = await api.openMonthlyVote({
+                period,
+                closesAt: closeAt.toISOString(),
+                candidates: candidates.map(({ id, label, name, avatarUrl, role }) =>
+                    ({ id, label, name, avatarUrl, role })),
+                voters,
+            })
+            const closesAt = new Date(response?.closesAt ?? closeAt).getTime()
+            if (response?.status !== "open" || !Number.isFinite(closesAt) || closesAt <= Date.now()) {
+                return { error: "la API no confirmó una votación abierta" }
+            }
+            if (existing?.period === period) {
+                const channel = await resolveChannel(client, existing.channelId || STAFF_VOTE_CHANNEL_ID)
+                if (channel?.guild?.id !== guild.id) return { error: "no se encontró el canal de la encuesta anterior" }
+                await closeLegacyStaffPolls(channel, existing)
+            }
+            vote = {
+                source: "web", period, channelId: STAFF_VOTE_CHANNEL_ID, messageId: null,
+                candidates, openedAt: Date.now(), closesAt,
+                winnerId: null, winnerLabel: null, winnerVotes: null, tieBreak: false, results: [],
+            }
+            // La apertura se conserva aunque Discord falle o se activen los avisos más tarde.
+            await client.db.update(guild.id, { $set: { "info.monthlyStaffVote": vote } }).exec()
         }
-        try {
-            await client.db.update(guild.id, {
-                $set: { "info.monthlyStaffVote": vote }
-            }).exec()
-        } catch (error) {
-            return { error: error.message, vote, message: infoMessage }
+        if (!messagesEnabled) return { vote }
+        const channel = await resolveChannel(client, vote.channelId || STAFF_VOTE_CHANNEL_ID)
+        if (channel?.guild?.id !== guild.id || !channel.isTextBased()) {
+            return { vote, error: "no se encontró el canal de la votación" }
         }
-        return { vote, message: infoMessage }
+        if (vote.closesAt <= Date.now()) return { skipped: true, vote }
+        const message = await channel.send(buildStaffVoteMessage(period, new Date(vote.closesAt)))
+        await client.db.update(guild.id, {
+            $set: { "info.monthlyStaffVote.messageId": message.id }
+        }).exec()
+        return { vote: { ...vote, messageId: message.id }, message }
     } catch (error) {
-        return { error: error.message }
+        return { error: error.message, vote }
     }
 }
 
-async function resolveLegacyStaffVote(client, guild, server, period, vote, channel) {
+async function saveStaffVoteResult(client, guild, vote, messagesEnabled) {
+    await client.db.update(guild.id, { $set: { "info.monthlyStaffVote": vote } }).exec()
+    if (!messagesEnabled || !vote.messageId) return vote
+    try {
+        const channel = await resolveChannel(client, vote.channelId || STAFF_VOTE_CHANNEL_ID)
+        if (channel?.guild?.id !== guild.id || !channel.isTextBased()) throw new Error("Canal no disponible")
+        await channel.send(buildStaffVoteResult(vote))
+    } catch (error) {
+        console.warn(`Could not announce monthly staff vote for ${guild.id}:`, error.message)
+    }
+    return vote
+}
+
+async function resolveLegacyStaffVote(client, guild, server, period, vote, channel, messagesEnabled) {
     const messageIds = Array.isArray(vote.pollMessageIds) && vote.pollMessageIds.length
         ? vote.pollMessageIds
         : Array.isArray(vote.messageIds) && vote.messageIds.length
@@ -428,30 +466,21 @@ async function resolveLegacyStaffVote(client, guild, server, period, vote, chann
         resultsFinalized,
         closedAt: Date.now(),
     }
-    await channel.send({
-        content: `🏆 La votación ha terminado. El Staff del Mes es <@${winner.id}>.`,
-        reply: { messageReference: vote.messageId, failIfNotExists: false },
-        allowedMentions: { users: [String(winner.id)] },
-    })
-    await client.db.update(guild.id, {
-        $set: { "info.monthlyStaffVote": finalVote }
-    }).exec()
-    return finalVote
+    return saveStaffVoteResult(client, guild, finalVote, messagesEnabled)
 }
 
-async function resolveStaffVote(client, guild, server, period, api = StaffMonthlyVoteApi) {
+async function resolveStaffVote(client, guild, server, period, api = StaffMonthlyVoteApi, messagesEnabled = staffVoteMessagesEnabled()) {
     const vote = server?.info?.monthlyStaffVote
     if (!vote || String(vote.period) !== String(period)) return null
     if (vote.closedAt && vote.resultsFinalized) return vote
-    if (!vote.messageId) return { ...vote, error: "la votación no tiene mensaje de apertura" }
-
-    const channel = await resolveChannel(client, vote.channelId || STAFF_VOTE_CHANNEL_ID)
-    if (!channel || channel.guild?.id !== guild.id || !channel.isTextBased()) {
-        return { ...vote, error: "no se encontró el canal de la votación" }
-    }
     if (vote.source !== "web") {
+        if (!vote.messageId) return { ...vote, error: "la votación no tiene mensaje de apertura" }
+        const channel = await resolveChannel(client, vote.channelId || STAFF_VOTE_CHANNEL_ID)
+        if (channel?.guild?.id !== guild.id || !channel.isTextBased()) {
+            return { ...vote, error: "no se encontró el canal de la votación" }
+        }
         try {
-            return await resolveLegacyStaffVote(client, guild, server, period, vote, channel)
+            return await resolveLegacyStaffVote(client, guild, server, period, vote, channel, messagesEnabled)
         } catch (error) {
             return { ...vote, error: error.message }
         }
@@ -493,25 +522,7 @@ async function resolveStaffVote(client, guild, server, period, api = StaffMonthl
         closedAt: Date.now(),
     }
 
-    try {
-        const winnerNotice = winner
-            ? `🏆 La votación ha terminado. El Staff del Mes es <@${winner.id}>.`
-            : "La votación ha terminado sin votos; no se ha elegido Staff del Mes."
-        await channel.send({
-            content: winnerNotice,
-            reply: { messageReference: vote.messageId, failIfNotExists: false },
-            allowedMentions: { users: winner ? [String(winner.id)] : [] },
-        })
-    } catch (error) {
-        return { ...finalVote, error: `No se pudo responder al anuncio de apertura: ${error.message}` }
-    }
-
-    await client.db.update(guild.id, {
-        $set: { "info.monthlyStaffVote": finalVote }
-    }).exec().catch(error => {
-        console.warn(`Could not save monthly staff vote for ${guild.id}:`, error.message)
-    })
-    return finalVote
+    return saveStaffVoteResult(client, guild, finalVote, messagesEnabled)
 }
 
 function buildStaffWinnerEntry(server, period, winnerId, level) {
@@ -796,7 +807,6 @@ module.exports = {
     STAFF_CANDIDATE_ROLE_IDS,
     LEGACY_STAFF_TOP_ROLES,
     STAFF_VOTE_CHANNEL_ID,
-    STAFF_VOTE_DAYS_BEFORE_END,
     REWARD_COINS,
     buildTopText,
     buildAnnouncementTemplate,
@@ -807,7 +817,9 @@ module.exports = {
     buildStaffCandidates,
     buildStaffVoters,
     buildMonthlySnapshot,
-    buildStaffVoteContent,
+    buildStaffVoteMessage,
+    buildStaffVoteResult,
+    shouldSkipStaffVote,
     buildStaffWinnerEntry,
     startStaffVote,
     resolveStaffVote,
