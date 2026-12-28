@@ -3,7 +3,6 @@ const {
     ButtonBuilder,
     ButtonStyle,
     ContainerBuilder,
-    EmbedBuilder,
     MessageFlags,
     SeparatorBuilder,
     SeparatorSpacingSize,
@@ -289,20 +288,32 @@ function formatVoteClose(closeAt) {
     }).format(closeAt)
 }
 
+function staffVoteCard(period) {
+    return new ContainerBuilder()
+        .setAccentColor(0xe5ad73)
+        .addTextDisplayComponents(new TextDisplayBuilder()
+            .setContent(`# ${TS_EMOJI} Staff del Mes - ${capitalize(getSpanishMonthName(period))}`))
+        .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
+}
+
 function buildStaffVoteMessage(period, closeAt) {
-    const embed = new EmbedBuilder()
-        .setColor(0x43cba0)
-        .setTitle(`🛡️ Staff del Mes · ${capitalize(getSpanishMonthName(period))}`)
-        .setDescription("¿Quién ha destacado este mes por su trabajo en el servidor?\n\nElegid a **una persona** del equipo en el panel de TS. Solo podéis votar una vez.")
-        .addFields({ name: "Fin de la votación", value: `${formatVoteClose(closeAt)} (hora peninsular)` })
     const button = new ButtonBuilder()
         .setStyle(ButtonStyle.Link)
         .setLabel("Votar en la web")
         .setURL(STAFF_VOTE_URL)
+    const container = staffVoteCard(period)
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent([
+            "¿Quién ha destacado este mes por su trabajo en el servidor?",
+            "",
+            "Elegid a **una persona** del equipo. Podéis cambiar vuestro voto hasta el cierre.",
+        ].join("\n")))
+        .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
+        .addTextDisplayComponents(new TextDisplayBuilder()
+            .setContent(`🕒 **Cierre** - ${formatVoteClose(closeAt)} (hora peninsular)`))
+        .addActionRowComponents(new ActionRowBuilder().addComponents(button))
     return {
-        content: "@everyone",
-        embeds: [embed],
-        components: [new ActionRowBuilder().addComponents(button)],
+        flags: MessageFlags.IsComponentsV2,
+        components: [new TextDisplayBuilder().setContent("@everyone"), container],
         allowedMentions: { parse: ["everyone"] },
         nonce: `staff-open-${period}`,
         enforceNonce: true,
@@ -310,12 +321,12 @@ function buildStaffVoteMessage(period, closeAt) {
 }
 
 function buildStaffVoteResult(vote) {
-    const title = `## 🏆 Staff del Mes · ${capitalize(getSpanishMonthName(vote.period))}`
     const result = vote.winnerId
-        ? `Habéis elegido a <@${vote.winnerId}> como **Staff del Mes**. ¡Enhorabuena y gracias por tu trabajo!`
+        ? `## 🏆 <@${vote.winnerId}>\nEl equipo te ha elegido como **Staff del Mes**. ¡Enhorabuena y gracias por tu trabajo!`
         : "La votación ha terminado sin votos. Este mes el reconocimiento queda desierto."
     return {
-        content: `${title}\n${result}`,
+        flags: MessageFlags.IsComponentsV2,
+        components: [staffVoteCard(vote.period).addTextDisplayComponents(new TextDisplayBuilder().setContent(result))],
         reply: { messageReference: vote.messageId, failIfNotExists: false },
         allowedMentions: { parse: [], users: vote.winnerId ? [String(vote.winnerId)] : [], repliedUser: false },
         nonce: `staff-result-${vote.period}`,

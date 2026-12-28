@@ -1,5 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
+const { MessageFlags, ComponentType } = require("discord.js")
 const MonthlyTop = require("../classes/MonthlyTop.js")
 
 const emojis = { xp: "<:XP:1>", messages: "<:messages:2>" }
@@ -351,11 +352,16 @@ test("la votación solo nomina staff y ordena por actividad del mes", () => {
 
 test("el anuncio de apertura incluye el plazo y el enlace a la web", () => {
     const payload = MonthlyTop.buildStaffVoteMessage("2026-11", new Date("2026-11-30T22:59:00Z"))
-    const embed = payload.embeds[0].toJSON()
-    const button = payload.components[0].toJSON().components[0]
-    assert.equal(payload.content, "@everyone")
-    assert.match(embed.title, /Staff del Mes · Noviembre de 2026/)
-    assert.match(embed.fields[0].value, /30 de noviembre a las 23:59/)
+    const [mention, card] = payload.components.map(component => component.toJSON())
+    assert.equal(payload.flags, MessageFlags.IsComponentsV2)
+    assert.equal(payload.content, undefined)
+    assert.equal(payload.embeds, undefined)
+    assert.equal(mention.content, "@everyone")
+    assert.equal(card.type, ComponentType.Container)
+    assert.match(card.components[0].content, /Staff del Mes - Noviembre de 2026/)
+    assert.match(card.components[2].content, /cambiar vuestro voto/)
+    assert.match(card.components[4].content, /30 de noviembre a las 23:59/)
+    const button = card.components.at(-1).components[0]
     assert.equal(button.label, "Votar en la web")
     assert.equal(button.url, "https://panel.tscommunity.es/votacion")
     assert.equal(payload.enforceNonce, true)
@@ -406,7 +412,8 @@ test("el ganador web se decide por votos y el desempate conserva los criterios m
     assert.equal(result.winnerId, "s2")
     assert.equal(result.tieBreak, true)
     assert.equal(result.winnerVotes, 5)
-    assert.match(sent[0].content, /<@s2>/)
+    assert.equal(sent[0].flags, MessageFlags.IsComponentsV2)
+    assert.match(JSON.stringify(sent[0].components), /<@s2>/)
     assert.deepEqual(sent[0].allowedMentions.users, ["s2"])
     assert.equal(sent[0].reply.messageReference, "poll-message")
 })
@@ -499,7 +506,7 @@ test("la apertura anuncia el enlace y registra candidatos y votantes en la API",
 
     assert.equal(result.vote.messageId, "message-1")
     assert.equal(sent.length, 1)
-    assert.equal(sent[0].content, "@everyone")
+    assert.equal(sent[0].components[0].toJSON().content, "@everyone")
     assert.equal(openPayload.candidates[0].role, "Administrador")
     assert.ok(sent[0].allowedMentions.parse.includes("everyone"))
     assert.deepEqual(openPayload.candidates.map(candidate => candidate.id), ["s1"])
@@ -630,7 +637,7 @@ test("sin votos no hay ganador ni mención", async () => {
     const vote = await f.close(true)
     assert.equal(vote.winnerId, null)
     const result = MonthlyTop.buildStaffVoteResult(vote)
-    assert.match(result.content, /sin votos/)
+    assert.match(JSON.stringify(result.components), /sin votos/)
     assert.deepEqual(result.allowedMentions.users, [])
     assert.deepEqual(f.calls, ["open", "save", "save"])
 })
