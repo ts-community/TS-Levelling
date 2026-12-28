@@ -23,6 +23,8 @@ const LEGACY_STAFF_TOP_ROLES = [
     "1566503897747427489",
     "1566503915825004696",
 ]
+// Mantener en false hasta aprobar el diseño. Solo controla los avisos de la votación.
+const STAFF_VOTE_MESSAGES_ENABLED = false
 const STAFF_VOTE_CHANNEL_ID = "1160813323655331850"
 const STAFF_VOTE_URL = "https://panel.tscommunity.es/votacion"
 
@@ -321,11 +323,7 @@ function buildStaffVoteResult(vote) {
     }
 }
 
-function staffVoteMessagesEnabled() {
-    return process.env.STAFF_VOTE_MESSAGES_ENABLED === "1"
-}
-
-function shouldSkipStaffVote(vote, period, messagesEnabled = staffVoteMessagesEnabled()) {
+function shouldSkipStaffVote(vote, period, messagesEnabled = STAFF_VOTE_MESSAGES_ENABLED) {
     if (vote?.period !== period) return false
     if (vote.closedAt || vote.winnerId || vote.resultsFinalized) return true
     return vote.source === "web" && Boolean(vote.messageId || !messagesEnabled || vote.closesAt <= Date.now())
@@ -348,7 +346,7 @@ async function closeLegacyStaffPolls(channel, vote) {
     }
 }
 
-async function startStaffVote(client, guild, server, members, period, closeAt, api = StaffMonthlyVoteApi, messagesEnabled = staffVoteMessagesEnabled()) {
+async function startStaffVote(client, guild, server, members, period, closeAt, api = StaffMonthlyVoteApi, messagesEnabled = STAFF_VOTE_MESSAGES_ENABLED) {
     const existing = server?.info?.monthlyStaffVote
     if (shouldSkipStaffVote(existing, period, messagesEnabled) || closeAt.getTime() <= Date.now()) {
         return { skipped: true, vote: existing }
@@ -469,7 +467,7 @@ async function resolveLegacyStaffVote(client, guild, server, period, vote, chann
     return saveStaffVoteResult(client, guild, finalVote, messagesEnabled)
 }
 
-async function resolveStaffVote(client, guild, server, period, api = StaffMonthlyVoteApi, messagesEnabled = staffVoteMessagesEnabled()) {
+async function resolveStaffVote(client, guild, server, period, api = StaffMonthlyVoteApi, messagesEnabled = STAFF_VOTE_MESSAGES_ENABLED) {
     const vote = server?.info?.monthlyStaffVote
     if (!vote || String(vote.period) !== String(period)) return null
     if (vote.closedAt && vote.resultsFinalized) return vote

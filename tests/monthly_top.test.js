@@ -570,13 +570,7 @@ function voteFixture() {
     }
 }
 
-test("por defecto abre y cierra en la web sin tocar Discord ni repetir la operación", async t => {
-    const previous = process.env.STAFF_VOTE_MESSAGES_ENABLED
-    t.after(() => {
-        if (previous === undefined) delete process.env.STAFF_VOTE_MESSAGES_ENABLED
-        else process.env.STAFF_VOTE_MESSAGES_ENABLED = previous
-    })
-    delete process.env.STAFF_VOTE_MESSAGES_ENABLED
+test("abre y cierra en la web sin tocar Discord ni repetir la operación", async () => {
     const f = voteFixture()
     assert.equal((await f.open()).vote.messageId, null)
     assert.equal((await f.open()).skipped, true)
@@ -584,6 +578,15 @@ test("por defecto abre y cierra en la web sin tocar Discord ni repetir la operac
     assert.equal((await f.close(true)).resultsFinalized, true)
     assert.equal((await f.open(true)).skipped, true)
     assert.deepEqual(f.calls, ["open", "save", "close", "save"])
+})
+
+test("al reiniciar con los avisos desactivados tampoco responde a un anuncio anterior", async () => {
+    const f = voteFixture()
+    await f.open(true)
+    f.calls.length = 0
+    assert.equal((await f.open()).skipped, true)
+    assert.equal((await f.close()).winnerId, "s1")
+    assert.deepEqual(f.calls, ["close", "save"])
 })
 
 test("activar los avisos después de abrir publica una vez sin volver a crear la votación", async () => {
