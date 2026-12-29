@@ -18,15 +18,16 @@ module.exports = {
 
             userEntries.forEach(u => {
                 const [id, x] = u
-                if (id.match(/\d{16,20}/g) && !isNaN(x?.xp)) {
+                const xp = Number(x?.xp)
+                if (/^\d{16,20}$/.test(id) && x?.xp !== "" && x?.xp != null && Number.isFinite(xp) && xp >= 0) {
                     importedUsers++
 
-                    // validate the values here, since the db doesn't
-                    let obj = { xp: Number(x.xp) }
-                    if (!isNaN(x.cooldown)) obj.cooldown = Math.round(x.cooldown)
-                    if (x.hidden) obj.hidden = true
-
-                    newData[`users.${id}`] = obj
+                    // Solo se tocan los campos importados: el resto de la ficha
+                    // (mensajes, récords, rachas...) se conserva.
+                    newData[`users.${id}.xp`] = xp
+                    const cooldown = Math.round(Number(x.cooldown))
+                    if (x.cooldown != null && Number.isFinite(cooldown)) newData[`users.${id}.cooldown`] = cooldown
+                    if (x.hidden) newData[`users.${id}.hidden`] = true
                 }
             })
             details.push(`${tools.commafy(importedUsers)} user${importedUsers == 1 ? "" : "s"}`)
