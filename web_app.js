@@ -1244,7 +1244,7 @@ app.post("/api/importfrombot", async function(req, res) {
 // Vistas de la clasificación al estilo de /top en el bot: cada clave ordena
 // por un dato que ya vive en la DB. Mensuales/diarios usan el "reset lógico"
 // (marcador por usuario manda, fallback el marcador global del server).
-const { TOP_VIEWS, periodContext, effectiveMessages, rankedRows } = require('./classes/WebLeaderboard')
+const { TOP_VIEWS, periodContext, effectiveMessages, rankedRows, visibleRows } = require('./classes/WebLeaderboard')
 
 // Un único documento por servidor. Las categorías se ordenan bajo demanda.
 const lbCache = require('./classes/LeaderboardCache')({
@@ -1326,8 +1326,8 @@ app.get("/api/leaderboard/:id", cors(), async function(req, res) {
         }
     }
     if (singleUser) xpArray = xpArray.filter(x => x.id == singleUser)
-    if (minLeaderboardXP > 0) xpArray = xpArray.filter(x => x.xp >= minLeaderboardXP)
-    if (req.query.expand !== "1" && settings.leaderboard.maxEntries > 0) xpArray = xpArray.slice(0, settings.leaderboard.maxEntries)
+    // El límite de /ajustes vale para todos; tu propia ficha y tu puesto se envían aparte.
+    xpArray = visibleRows(xpArray, settings.leaderboard, minLeaderboardXP)
 
     const { pageSize, pageCount, page, start, end } = require("./classes/LeaderboardPage")(xpArray.length, req.query)
     let paginated = xpArray.slice(start, end)

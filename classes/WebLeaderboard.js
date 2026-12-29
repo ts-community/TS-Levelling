@@ -76,4 +76,10 @@ function rankedRows(data, sortKey = 'xp', ctx = { ...periodContext(), info: data
     return ranked
 }
 
-module.exports = { TOP_VIEWS, periodContext, effectiveMessages, rankedRows }
+// Lo que se enseña de una clasificación ya ordenada: nivel mínimo y máximo de entradas (0 = todas).
+function visibleRows(rows, { maxEntries = 0 } = {}, minXP = 0) {
+    const eligible = minXP > 0 ? rows.filter(row => row.xp >= minXP) : rows
+    return maxEntries > 0 ? eligible.slice(0, maxEntries) : eligible
+}
+
+module.exports = { visibleRows, TOP_VIEWS, periodContext, effectiveMessages, rankedRows }

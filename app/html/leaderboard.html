@@ -857,7 +857,7 @@ $('#leaderboardTop').on('click', () => {
     document.getElementById('serverName').focus({ preventScroll: true })
     window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 })
-const lbURL = pg => `/api/leaderboard?pageSize=10&initialSize=100&expand=1&page=${pg}&sort=${statSort}`
+const lbURL = pg => `/api/leaderboard?pageSize=10&initialSize=100&page=${pg}&sort=${statSort}`
 
 function buildStatPicker() {
     if (!$('#lbPageHeader #statChips').length) $('#statChips').appendTo('#lbPageHeader')
@@ -1798,7 +1798,7 @@ Fetch(lbURL(1)).then(async data => {
         try {
             const cached = pageCache[`${requestedSort}|${target}`]
             const res = cached && (!force || force === 'sort') ? cached
-                : await Fetch(`/api/leaderboard?pageSize=10&initialSize=100&expand=1&page=${target}&sort=${requestedSort}`)
+                : await Fetch(`/api/leaderboard?pageSize=10&initialSize=100&page=${target}&sort=${requestedSort}`)
             if (requestId !== loadSequence) return
             if (!Array.isArray(res.leaderboard) || res.pageInfo?.page !== target || !Number.isInteger(res.pageInfo.pageCount) || res.pageInfo.pageCount < 0) {
                 throw new Error('Respuesta de clasificación incompleta')
