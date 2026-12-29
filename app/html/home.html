@@ -22,104 +22,454 @@
     <meta name="twitter:title" content="TS Community Brawl | Sistema de niveles">
     <meta name="twitter:description" content="Sube de nivel, gana experiencia y descubre tu progreso en TS Community Brawl.">
     <meta name="twitter:image" content="https://niveles.tscommunity.es/assets/og-niveles.png?v=1">
-    <link href="/css/theme.css?v=49" type="text/css" rel="stylesheet">
-    <link href="/css/home.css?v=3" type="text/css" rel="stylesheet">
+    <link href="/css/theme.css?v=51" type="text/css" rel="stylesheet">
+    <link href="/css/home.css?v=5" type="text/css" rel="stylesheet">
+    <noscript><style>.homePage #homeTopList{display:none}</style></noscript>
 </head>
 <body class="homePage">
     <main class="heroWrap">
         <div class="homeGrid">
-            <section class="homeIntro">
+            <section class="homeIntro" aria-labelledby="heroTitle">
                 <a class="homeBrand" href="https://tscommunity.es" title="Ir a la web de TS Community Brawl">
-                    <img src="/assets/server-icon-128.webp" alt="Logo de TS Community Brawl" width="48" height="48">
-                    <div><span class="homeBrandName">TS Community <span class="brandAccent">Brawl</span></span><span class="homeBrandCaption">Sistema de niveles</span></div>
+                    <img src="/assets/server-icon-128.webp" alt="" width="48" height="48" decoding="async">
+                    <span><span class="homeBrandName">TS Community <span class="brandAccent">Brawl</span></span><span class="homeSrOnly"> — </span><span class="homeBrandCaption">Sistema de niveles</span></span>
                 </a>
-                <h1 class="heroTitle heading-gradient">Cada mensaje<br>te lleva <span>más alto.</span></h1>
+                <h1 class="heroTitle heading-gradient" id="heroTitle">Cada mensaje<br>te lleva <span>más alto.</span></h1>
                 <p class="heroSubtitle">Participa, gana experiencia y desbloquea nuevos rangos. De Bronce a Leyenda, tu próximo nivel empieza en el chat.</p>
                 <div id="buttonList" class="heroButtons">
-                <a style="display: none" href="./invite" tabindex="-1" target="_blank" id="addLink"> <button class="gradientButton primary">Añadir a Discord</button> </a>
-                <a href="/rango" id="manageLink">
-                    <button class="gradientButton secondary" id="manageButton">
+                <a hidden href="./invite" target="_blank" rel="noopener noreferrer" id="addLink"><span class="gradientButton primary">Añadir a Discord<span class="homeSrOnly"> (abre en una pestaña nueva)</span></span></a>
+                <a href="/discord?next=%2Frango" id="manageLink">
+                    <span class="gradientButton secondary" id="manageButton">
                         <svg viewBox="0 0 640 512" fill="currentColor" aria-hidden="true"><path d="M524.5 69.8a1.5 1.5 0 0 0 -.8-.7A485.1 485.1 0 0 0 404.1 32a1.8 1.8 0 0 0 -1.9 .9 337.5 337.5 0 0 0 -14.9 30.6 447.8 447.8 0 0 0 -134.4 0 309.5 309.5 0 0 0 -15.1-30.6 1.9 1.9 0 0 0 -1.9-.9A483.7 483.7 0 0 0 116.1 69.1a1.7 1.7 0 0 0 -.8 .7C39.1 183.7 18.2 294.7 28.4 404.4a2 2 0 0 0 .8 1.4A487.7 487.7 0 0 0 176 479.9a1.9 1.9 0 0 0 2.1-.7A348.2 348.2 0 0 0 208.1 430.4a1.9 1.9 0 0 0 -1-2.6 321.2 321.2 0 0 1 -45.9-21.9 1.9 1.9 0 0 1 -.2-3.1c3.1-2.3 6.2-4.7 9.1-7.1a1.8 1.8 0 0 1 1.9-.3c96.2 43.9 200.4 43.9 295.5 0a1.8 1.8 0 0 1 1.9 .2c2.9 2.4 6 4.9 9.1 7.2a1.9 1.9 0 0 1 -.2 3.1 301.4 301.4 0 0 1 -45.9 21.8 1.9 1.9 0 0 0 -1 2.6 391.1 391.1 0 0 0 30 48.8 1.9 1.9 0 0 0 2.1 .7A486 486 0 0 0 610.7 405.7a1.9 1.9 0 0 0 .8-1.4C623.7 277.6 590.9 167.5 524.5 69.8zM222.5 337.6c-29 0-52.8-26.6-52.8-59.2S193.1 219.1 222.5 219.1c29.7 0 53.3 26.8 52.8 59.2C275.3 311 251.9 337.6 222.5 337.6zm195.4 0c-29 0-52.8-26.6-52.8-59.2S388.4 219.1 417.9 219.1c29.7 0 53.3 26.8 52.8 59.2C470.7 311 447.5 337.6 417.9 337.6z"/></svg>
                         <span id="manageButtonText">Iniciar sesión con Discord</span>
-                    </button>
+                    </span>
                 </a>
-                <a class="homeRankingLink" href="/clasificacion">Ver clasificación <span aria-hidden="true">↗</span></a>
+                <a class="homeRankingLink" href="/clasificacion">Ver clasificación <span class="homeArrow" aria-hidden="true">→</span></a>
             </div>
                 <p class="homeAccessNote">La clasificación es pública. Entra con Discord para ver tu progreso.</p>
-                <ul class="homeFeatures">
-                    <li><span class="homeFeatureNumber">01</span><b>Participa</b><span>Cada mensaje suma XP</span></li>
-                    <li><span class="homeFeatureNumber">02</span><b>Sube de rango</b><span>Desbloquea nuevos roles</span></li>
-                    <li><span class="homeFeatureNumber">03</span><b>Supera tus récords</b><span>Consigue recompensas</span></li>
+                <ul class="homeFeatures" role="list" aria-label="Cómo funciona">
+                    <li><span class="homeFeatureNumber" aria-hidden="true">01</span><b>Participa</b><span>Cada mensaje suma XP</span></li>
+                    <li><span class="homeFeatureNumber" aria-hidden="true">02</span><b>Sube de rango</b><span>Desbloquea nuevos roles</span></li>
+                    <li><span class="homeFeatureNumber" aria-hidden="true">03</span><b>Supera tus récords</b><span>Consigue recompensas</span></li>
                 </ul>
             </section>
-            <aside class="homeTop" id="homeTop" aria-label="Top de la clasificación">
+            <aside class="homeTop" id="homeTop" aria-labelledby="homeTopTitle" tabindex="-1">
                 <div class="homeTopHead">
-                    <div><span class="homeTopEyebrow">LA CLASIFICACIÓN</span><h2 class="heading-gradient">En lo más alto</h2></div>
-                    <a href="/clasificacion">Ver todo <span aria-hidden="true">↗</span></a>
+                    <div><span class="homeTopEyebrow">LA CLASIFICACIÓN</span><h2 class="heading-gradient" id="homeTopTitle">En lo más alto</h2></div>
+                    <a href="/clasificacion">Ver todo<span class="homeSrOnly"> en la clasificación</span> <span class="homeArrow" aria-hidden="true">→</span></a>
                 </div>
-                <ol id="homeTopList"><li class="sk"></li><li class="sk"></li><li class="sk"></li><li class="sk"></li><li class="sk"></li></ol>
+                <p class="homeSrOnly" id="homeTopStatus" role="status" aria-live="polite" aria-atomic="true">Cargando la clasificación…</p>
+                <p class="homeTopNotice" id="homeTopNotice" hidden></p>
+                <ol id="homeTopList" role="list" aria-busy="true"><li class="sk" aria-hidden="true"></li><li class="sk" aria-hidden="true"></li><li class="sk" aria-hidden="true"></li><li class="sk" aria-hidden="true"></li><li class="sk" aria-hidden="true"></li></ol>
+                <div id="homeTopFallback" class="homeTopEmpty" hidden></div>
+                <noscript><div class="homeTopEmpty"><p>Activa JavaScript para ver el top aquí o abre la clasificación completa.</p><div class="homeTopActions"><a class="homeEmptyLink" href="/clasificacion">Abrir clasificación <span class="homeArrow" aria-hidden="true">→</span></a></div></div></noscript>
                 <p class="homeTopCaption">Los 5 miembros con más experiencia del servidor.</p>
                 <div class="homeStats">
-                    <div><b id="statMembers">—</b><span>miembros</span></div>
-                    <div><b id="statMessages">—</b><span title="Mensajes contados desde que el bot está en el servidor">mensajes registrados</span></div>
+                    <div><b id="statMembers" aria-label="Dato no disponible">—</b><span>miembros</span></div>
+                    <div><b id="statMessages" aria-label="Dato no disponible">—</b><span title="Mensajes contados desde que el bot está en el servidor">mensajes registrados</span></div>
                 </div>
             </aside>
         </div>
     </main>
 
-<script type="text/javascript" src="/polaris.js"></script>
-<script type="text/javascript" src="/js/vendor/jquery-3.6.0.min.js"></script>
-
 <script>
+(() => {
+    const DEFAULT_AVATAR = '/assets/avatar.png'
+    const TOP_TIMEOUT_MS = 25000
+    const LOGIN_TIMEOUT_MS = 15000
+    const SLOW_NOTICE_MS = 4000
+    const SKELETON_COUNT = 5
 
-if (window.location.search.includes("authorized")) {
-    let savedURL = localStorage.polaris_url
-    if (savedURL && /^\/(?!\/)/.test(savedURL)) window.location.href = savedURL
-    else window.history.pushState("", "", './')
-}
-delete localStorage.polaris_url
+    const intFormat = new Intl.NumberFormat('es-ES')
+    const compactFormat = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 })
 
-Fetch("./api/loggedin").then(data => {
-    $('#manageButtonText').text(data && data.login && data.login.id ? "Ver mi progreso" : "Iniciar sesión con Discord");
-    $('#manageButton').prop('disabled', false);
-    if (data && data.botPublic) $("#addLink").show();
-    $('#manageLink').show()
-}).catch(() => {
-    $('#manageButtonText').text("Iniciar sesión con Discord");
-    $('#manageButton').prop('disabled', false);
-    $('#manageLink').show()
-})
+    const homeTopEl = document.getElementById('homeTop')
+    const topListEl = document.getElementById('homeTopList')
+    const topFallbackEl = document.getElementById('homeTopFallback')
+    const topNoticeEl = document.getElementById('homeTopNotice')
+    const topStatusEl = document.getElementById('homeTopStatus')
+    const statMembersEl = document.getElementById('statMembers')
+    const statMessagesEl = document.getElementById('statMessages')
+    const manageLinkEl = document.getElementById('manageLink')
+    const manageButtonTextEl = document.getElementById('manageButtonText')
+    const addLinkEl = document.getElementById('addLink')
 
+    // El almacenamiento puede estar desactivado. El flujo normal vuelve por «next».
+    let savedURL
+    try {
+        savedURL = localStorage.getItem('polaris_url')
+        localStorage.removeItem('polaris_url')
+    } catch {}
+    if (new URLSearchParams(location.search).has('authorized')) {
+        history.replaceState(null, '', '/')
+        if (savedURL && savedURL.startsWith('/')) {
+            try {
+                const destination = new URL(savedURL, location.origin)
+                if (destination.origin === location.origin) location.replace(destination.href)
+            } catch {}
+        }
+    }
 
-// Top en directo para la portada (API pública de la clasificación)
-const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))
-// Si el servidor ya mandó el top dentro de la página se pinta al instante; si no, se pide
-// (sin cookie, como visitante: así no espera a la comprobación de Discord del usuario).
-;(window.__HOME_TOP__ ? Promise.resolve(window.__HOME_TOP__)
-    : fetch("/api/leaderboard?page=1&pageSize=5", { credentials: "omit" }).then(r => r.json())
-).then(d => {
-    if (!d || !d.guild || !Array.isArray(d.leaderboard)) throw new Error("Clasificación no disponible")
-    $('#statMembers').text((d.guild.members || 0).toLocaleString("es-ES"))
-    const totalMessages = Number(d.guild.totalMessages) || 0
-    $('#statMessages').text(new Intl.NumberFormat("es-ES", {
-        notation: "compact", maximumFractionDigits: 1
-    }).format(totalMessages))
-    const topXP = Math.max(...d.leaderboard.slice(0, 5).map(u => u.xp || 0), 1)
-    $('#homeTopList').html(d.leaderboard.slice(0, 5).map((u, i) => `
-        <li class="pos-${i + 1}" style="--p:${Math.round((u.xp || 0) / topXP * 100)}%; --i:${i}">
-            <span class="rk">${i + 1}</span>
-            <img src="${esc(u.avatar || "/assets/avatar.png")}" alt="" width="36" height="36" decoding="async" onerror="this.onerror=null;this.src='/assets/avatar.png'">
-            <span class="nm">${esc(u.nickname || u.displayName || u.username || "Miembro")}</span>
-            <span class="lv">${new Intl.NumberFormat("es-ES", { notation: "compact", maximumFractionDigits: 1 }).format(u.xp || 0)} XP</span>
-        </li>`).join("") || '<li class="homeTopEmpty">Todavía no hay miembros en la clasificación. ¡El próximo puesto puede ser tuyo!</li>')
-}).catch(() => {
-    $('#homeTopList').html('<li class="homeTopEmpty">No se pudo cargar el top. <a href="/clasificacion">Abrir clasificación →</a></li>')
-})
+    function clearNode(node) {
+        if (!node) return
+        while (node.firstChild) node.removeChild(node.firstChild)
+    }
 
-$(document).ready(function(){
-    $(this).scrollTop(0);
-});
+    function parseStat(value) {
+        if (value === null || value === undefined || value === '') return NaN
+        const num = Number(value)
+        return Number.isFinite(num) && num >= 0 ? num : NaN
+    }
 
+    function normalizeName(user) {
+        const candidates = [user?.nickname, user?.displayName, user?.username]
+        for (const value of candidates) {
+            if (typeof value !== 'string') continue
+            const cleaned = value.replace(/\s+/g, ' ').trim()
+            if (cleaned) return cleaned
+        }
+        return 'Miembro'
+    }
+
+    function safeAvatarUrl(url) {
+        if (typeof url !== 'string') return DEFAULT_AVATAR
+        const trimmed = url.trim()
+        if (!trimmed) return DEFAULT_AVATAR
+        if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed
+        try {
+            const parsed = new URL(trimmed)
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href
+        } catch {}
+        return DEFAULT_AVATAR
+    }
+
+    function isValidLeaderboardData(data) {
+        return Boolean(data && typeof data === 'object' && data.guild && typeof data.guild === 'object' && Array.isArray(data.leaderboard))
+    }
+
+    function fetchJsonWithTimeout(url, { credentials = 'same-origin', timeoutMs = TOP_TIMEOUT_MS, cache } = {}) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null
+        let timedOut = false
+        let timer
+        const timeoutPromise = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+                timedOut = true
+                if (controller) controller.abort()
+                const timeoutErr = new Error('Tiempo de espera agotado')
+                timeoutErr.code = 'timeout'
+                reject(timeoutErr)
+            }, timeoutMs)
+        })
+
+        const options = { credentials }
+        if (cache) options.cache = cache
+        if (controller) options.signal = controller.signal
+
+        const requestPromise = fetch(url, options).then(async response => {
+            let body
+            try {
+                body = await response.json()
+            } catch {
+                const err = new Error(response.ok ? 'Respuesta no válida' : `Error del servidor (${response.status})`)
+                err.code = response.ok ? 'invalid_json' : 'http_error'
+                throw err
+            }
+            if (body && body.apiError) {
+                const err = new Error(body.message || 'Error del servidor')
+                err.code = 'api_error'
+                throw err
+            }
+            if (!response.ok) {
+                const err = new Error(`Error del servidor (${response.status})`)
+                err.code = 'http_error'
+                throw err
+            }
+            return body
+        })
+        requestPromise.catch(() => {})
+
+        return Promise.race([requestPromise, timeoutPromise]).catch(err => {
+            if (timedOut || err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+                const timeoutErr = new Error('Tiempo de espera agotado')
+                timeoutErr.code = 'timeout'
+                throw timeoutErr
+            }
+            throw err
+        }).finally(() => {
+            clearTimeout(timer)
+        })
+    }
+
+    fetchJsonWithTimeout('/api/loggedin', { credentials: 'same-origin', timeoutMs: LOGIN_TIMEOUT_MS }).then(data => {
+        if (data?.login?.id) {
+            if (manageLinkEl) manageLinkEl.setAttribute('href', '/rango')
+            if (manageButtonTextEl) manageButtonTextEl.textContent = 'Ver mi progreso'
+        }
+        if (data?.botPublic && addLinkEl) {
+            addLinkEl.hidden = false
+            if (addLinkEl.style) addLinkEl.style.display = ''
+        }
+    }).catch(() => {
+        if (manageLinkEl) manageLinkEl.setAttribute('href', '/rango')
+        if (manageButtonTextEl) manageButtonTextEl.textContent = 'Ver mi rango'
+    })
+
+    function setStat(el, value, formatter) {
+        if (!el) return
+        const parsed = parseStat(value)
+        if (!Number.isFinite(parsed)) return
+        el.textContent = formatter.format(parsed)
+        el.removeAttribute('aria-label')
+    }
+
+    function showSkeletons() {
+        if (!topListEl) return
+        clearNode(topListEl)
+        for (let i = 0; i < SKELETON_COUNT; i++) {
+            const li = document.createElement('li')
+            li.className = 'sk'
+            li.setAttribute('aria-hidden', 'true')
+            topListEl.appendChild(li)
+        }
+        topListEl.hidden = false
+        topListEl.setAttribute('aria-busy', 'true')
+    }
+
+    function setSlowNotice(message) {
+        if (!topNoticeEl) return
+        if (message) {
+            topNoticeEl.textContent = message
+            topNoticeEl.hidden = false
+        } else {
+            topNoticeEl.textContent = ''
+            topNoticeEl.hidden = true
+        }
+    }
+
+    function renderRows(data) {
+        // Un dato que no llega se queda en "—": nunca se enseña como cero
+        setStat(statMembersEl, data.guild.members, intFormat)
+        setStat(statMessagesEl, data.guild.totalMessages, compactFormat)
+
+        const entries = data.leaderboard.slice(0, SKELETON_COUNT)
+        if (entries.length === 0) {
+            if (topListEl) {
+                clearNode(topListEl)
+                topListEl.hidden = true
+                topListEl.setAttribute('aria-busy', 'false')
+            }
+            if (topFallbackEl) {
+                clearNode(topFallbackEl)
+                topFallbackEl.className = 'homeTopEmpty'
+                const msg = document.createElement('p')
+                msg.textContent = 'Todavía no hay miembros en la clasificación. ¡El próximo puesto puede ser tuyo!'
+                topFallbackEl.appendChild(msg)
+                topFallbackEl.hidden = false
+            }
+            if (topStatusEl) topStatusEl.textContent = 'Todavía no hay miembros en la clasificación'
+            return
+        }
+
+        const topXP = Math.max(...entries.map(u => {
+            const n = Number(u?.xp)
+            return Number.isFinite(n) && n > 0 ? n : 0
+        }), 1)
+
+        if (topFallbackEl) {
+            clearNode(topFallbackEl)
+            topFallbackEl.hidden = true
+        }
+        if (topListEl) {
+            clearNode(topListEl)
+            entries.forEach((user, index) => {
+                const xp = Number.isFinite(Number(user?.xp)) && Number(user.xp) > 0 ? Number(user.xp) : 0
+                const pct = Math.max(0, Math.min(100, Math.round((xp / topXP) * 100)))
+                const name = normalizeName(user)
+
+                const li = document.createElement('li')
+                li.className = `pos-${index + 1}`
+                li.setAttribute('style', `--p:${pct}%; --i:${index}`)
+
+                const rk = document.createElement('span')
+                rk.className = 'rk'
+                const rkSr = document.createElement('span')
+                rkSr.className = 'homeSrOnly'
+                rkSr.textContent = 'Puesto '
+                rk.appendChild(rkSr)
+                rk.appendChild(document.createTextNode(String(index + 1)))
+
+                const img = document.createElement('img')
+                img.src = safeAvatarUrl(user?.avatar)
+                img.alt = ''
+                img.width = 36
+                img.height = 36
+                img.decoding = 'async'
+                img.addEventListener('error', () => {
+                    if (img.getAttribute('data-fallback-applied') === '1') return
+                    img.setAttribute('data-fallback-applied', '1')
+                    img.src = DEFAULT_AVATAR
+                })
+
+                const nm = document.createElement('span')
+                nm.className = 'nm'
+                nm.setAttribute('dir', 'auto')
+                nm.setAttribute('title', name)
+                nm.textContent = name
+
+                const lv = document.createElement('span')
+                lv.className = 'lv'
+                lv.setAttribute('title', `${intFormat.format(xp)} XP`)
+                lv.textContent = `${compactFormat.format(xp)} XP`
+
+                li.appendChild(rk)
+                li.appendChild(img)
+                li.appendChild(nm)
+                li.appendChild(lv)
+                topListEl.appendChild(li)
+            })
+            topListEl.hidden = false
+            topListEl.setAttribute('aria-busy', 'false')
+        }
+        if (topStatusEl) topStatusEl.textContent = 'Clasificación cargada'
+    }
+
+    function renderError(err, { focusRetry = false } = {}) {
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+        const message = err?.code === 'timeout'
+            ? 'La clasificación está tardando demasiado en responder.'
+            : offline
+                ? 'Sin conexión. No se pudo cargar el top.'
+                : 'No se pudo cargar el top.'
+
+        if (topListEl) {
+            clearNode(topListEl)
+            topListEl.hidden = true
+            topListEl.setAttribute('aria-busy', 'false')
+        }
+
+        let retryBtn = null
+        if (topFallbackEl) {
+            clearNode(topFallbackEl)
+            topFallbackEl.className = 'homeTopEmpty homeTopError'
+
+            const msg = document.createElement('p')
+            msg.id = 'homeTopErrorMsg'
+            msg.className = 'homeTopErrorMsg'
+            msg.textContent = message
+
+            const actions = document.createElement('div')
+            actions.className = 'homeTopActions'
+
+            retryBtn = document.createElement('button')
+            retryBtn.type = 'button'
+            retryBtn.id = 'homeTopRetry'
+            retryBtn.className = 'homeRetryBtn'
+            retryBtn.setAttribute('aria-describedby', 'homeTopErrorMsg')
+            retryBtn.textContent = 'Reintentar'
+            retryBtn.addEventListener('click', () => {
+                loadHomeTop({ forceNetwork: true, fromRetry: true })
+            })
+
+            const link = document.createElement('a')
+            link.className = 'homeEmptyLink'
+            link.href = '/clasificacion'
+            link.appendChild(document.createTextNode('Abrir clasificación '))
+            const arrow = document.createElement('span')
+            arrow.className = 'homeArrow'
+            arrow.setAttribute('aria-hidden', 'true')
+            arrow.textContent = '→'
+            link.appendChild(arrow)
+
+            actions.appendChild(retryBtn)
+            actions.appendChild(link)
+            topFallbackEl.appendChild(msg)
+            topFallbackEl.appendChild(actions)
+            topFallbackEl.hidden = false
+        }
+
+        if (topStatusEl) topStatusEl.textContent = `${message} Puedes reintentar o abrir la clasificación.`
+        if (focusRetry && retryBtn && typeof retryBtn.focus === 'function') {
+            const current = document.activeElement
+            if (!current || current === document.body || current === homeTopEl) {
+                retryBtn.focus()
+            }
+        }
+    }
+
+    let topLoading = false
+    let inErrorState = false
+    let topRequestSeq = 0
+
+    // Si el servidor ya mandó el top dentro de la página se pinta al instante; si no, se pide
+    // (sin cookie, como visitante: así no espera a la comprobación de Discord del usuario).
+    function loadHomeTop({ forceNetwork = false, fromRetry = false } = {}) {
+        if (topLoading) return Promise.resolve()
+
+        if (!forceNetwork && isValidLeaderboardData(window.__HOME_TOP__)) {
+            inErrorState = false
+            setSlowNotice('')
+            renderRows(window.__HOME_TOP__)
+            return Promise.resolve()
+        }
+
+        const seq = ++topRequestSeq
+        topLoading = true
+        inErrorState = false
+
+        const active = document.activeElement
+        const keepFocusInCard = fromRetry && active && topFallbackEl && (active === topFallbackEl || (typeof topFallbackEl.contains === 'function' && topFallbackEl.contains(active)))
+        if (keepFocusInCard && homeTopEl && typeof homeTopEl.focus === 'function') {
+            homeTopEl.focus({ preventScroll: true })
+        }
+
+        if (topFallbackEl) {
+            clearNode(topFallbackEl)
+            topFallbackEl.hidden = true
+        }
+        setSlowNotice('')
+        showSkeletons()
+        if (topStatusEl) {
+            topStatusEl.textContent = fromRetry ? 'Reintentando cargar la clasificación…' : 'Cargando la clasificación…'
+        }
+
+        const slowTimer = setTimeout(() => {
+            if (seq !== topRequestSeq || !topLoading) return
+            setSlowNotice('La conexión va lenta. Seguimos cargando el top…')
+            if (topStatusEl) topStatusEl.textContent = 'La conexión va lenta, seguimos cargando la clasificación…'
+        }, SLOW_NOTICE_MS)
+
+        return fetchJsonWithTimeout('/api/leaderboard?page=1&pageSize=5', {
+            credentials: 'omit',
+            timeoutMs: TOP_TIMEOUT_MS,
+            cache: forceNetwork ? 'no-store' : undefined
+        }).then(data => {
+            if (seq !== topRequestSeq) return
+            if (!isValidLeaderboardData(data)) {
+                const err = new Error('Clasificación no disponible')
+                err.code = 'invalid_payload'
+                throw err
+            }
+            topLoading = false
+            inErrorState = false
+            setSlowNotice('')
+            renderRows(data)
+        }).catch(err => {
+            if (seq !== topRequestSeq) return
+            topLoading = false
+            inErrorState = true
+            setSlowNotice('')
+            renderError(err, { focusRetry: fromRetry })
+        }).finally(() => {
+            clearTimeout(slowTimer)
+        })
+    }
+
+    window.addEventListener('online', () => {
+        if (inErrorState && !topLoading) loadHomeTop({ forceNetwork: true, fromRetry: false })
+    })
+
+    loadHomeTop()
+})()
 </script>
 
 </body>
