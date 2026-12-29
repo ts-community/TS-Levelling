@@ -2,7 +2,7 @@
 
 const express = require('express')
 require('express-async-errors')
-const { defaultGuildReads, parseWebJSON, responsePolicy, dropPrivacy, webError } = require('./app/http-policy')
+const { defaultGuildReads, parseWebJSON, responsePolicy, requestLimit, dropPrivacy, webError } = require('./app/http-policy')
 const { csrfGuard, sessionId } = require('./classes/BrowserSession')
 const Christmas = require('./classes/ChristmasCalendar')
 const compression = require('compression')
@@ -163,6 +163,10 @@ app.use("/assets", express.static(__dirname + '/app/assets', staticOptions));
 app.use("/js/secret-egg.js", express.static(__dirname + "/app/js/secret-egg.js", staticOptions));
 app.use("/js/vendor", express.static(__dirname + '/app/js/vendor', staticOptions));
 app.use("/polaris.js", express.static(__dirname + '/app/js/extras.js', staticOptions));
+
+// Después de los estáticos: abrir una página no gasta el cupo con sus imágenes.
+app.use(requestLimit(600))
+app.use('/api', requestLimit(60, { skip: req => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) }))
 
 app.use(function(req, res, next) {
     res.apiError = function(message, code) {

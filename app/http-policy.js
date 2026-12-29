@@ -1,4 +1,5 @@
 const express = require('express')
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit')
 
 // Solo las importaciones necesitan admitir copias completas de servidores.
 const parseImport = express.json({ limit: '20mb' })
@@ -39,6 +40,19 @@ function responsePolicy(req, res, next) {
     next()
 }
 
+// Por visitante y minuto. nginx fija X-Real-IP y es el único que llega a este puerto.
+function requestLimit(limit, options = {}) {
+    return rateLimit({
+        windowMs: 60 * 1000, limit, standardHeaders: 'draft-7', legacyHeaders: false,
+        keyGenerator: req => ipKeyGenerator(req.get('X-Real-IP') || req.ip || 'desconocida'),
+        handler(req, res) {
+            res.set('Cache-Control', 'private, no-store')
+            res.status(429).json({ apiError: true, code: 'rateLimit', message: 'Demasiadas peticiones seguidas. Espera un minuto y vuelve a intentarlo.' })
+        },
+        ...options
+    })
+}
+
 // Los códigos también aparecen en rutas cortas y en redirecciones.
 function dropPrivacy(req, res, next) {
     res.set({
@@ -67,4 +81,4 @@ function webError(err, req, res, next) {
     res.status(status).json({ apiError: true, ...(status >= 500 && { internalError: true }), message })
 }
 
-module.exports = { defaultGuildReads, parseWebJSON, responsePolicy, dropPrivacy, webError }
+module.exports = { defaultGuildReads, parseWebJSON, responsePolicy, requestLimit, dropPrivacy, webError }

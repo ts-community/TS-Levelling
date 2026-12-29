@@ -107,3 +107,15 @@ test('Los mensajes inválidos no se recortan ni se borran con una confirmación 
     })
     assert.equal(valid.status, 200)
 })
+
+test('Las escrituras tienen un límite por minuto que no bloquea la lectura', async t => {
+    const request = await fixture(t)
+    const statuses = []
+    for (let i = 0; i < 61; i++) statuses.push((await request('/api/editXP', { body: {} })).status)
+    assert.ok(statuses.slice(0, 60).every(status => status === 400))
+    assert.equal(statuses[60], 429)
+    const blocked = await request('/api/editXP', { body: {} })
+    assert.equal(JSON.parse(blocked.text).code, 'rateLimit')
+    assert.ok(Number(blocked.headers['retry-after']) > 0)
+    assert.equal((await request('/api/home-top')).status, 200)
+})
