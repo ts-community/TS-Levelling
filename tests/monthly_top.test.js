@@ -655,3 +655,22 @@ test("sin votos no hay ganador ni mención", async () => {
     assert.deepEqual(result.allowedMentions.users, [])
     assert.deepEqual(f.calls, ["open", "save", "save"])
 })
+
+test("una apertura pendiente usa el canal oficial y conserva los errores de permisos para el reintento", async () => {
+    const f = voteFixture()
+    await f.open(false)
+    f.server.info.monthlyStaffVote.channelId = "canal-antiguo"
+    const fetch = f.client.channels.fetch
+    const channels = []
+    f.client.channels.fetch = async id => {
+        channels.push(id)
+        if (channels.length === 1) throw new Error("Missing Access")
+        return fetch(id)
+    }
+    assert.equal((await f.open()).error, "Missing Access")
+    assert.equal(f.server.info.monthlyStaffVote.messageId, null)
+    assert.equal((await f.open()).vote.channelId, "1160813323655331850")
+    assert.equal((await f.open()).skipped, true)
+    assert.deepEqual(channels, ["1160813323655331850", "1160813323655331850"])
+    assert.deepEqual(f.calls, ["open", "save", "channel", "send", "saveId"])
+})

@@ -191,32 +191,49 @@ function scheduleMadridDailyRollover() {
 // Solo el shard de TS abre la votación. No se hace trabajo extra al recibir mensajes.
 let checkingStaffVote = false
 
-async function ensureMonthlyStaffVote() {
+async function ensureMonthlyStaffVote({ startup = false } = {}) {
     const guild = client.guilds.cache.get(MonthlyTop.MAIN_GUILD_ID)
-    if (!guild || checkingStaffVote) return
+    if (checkingStaffVote) return
+    if (!guild) {
+        if (startup && client.shard.count === 1) console.warn("[staff vote] TS no está en la caché de servidores")
+        return
+    }
     const { period, openAt, closeAt } = getStaffVoteWindow()
-    if (Date.now() < openAt.getTime() || Date.now() >= closeAt.getTime()) return
+    const prefix = `[staff vote ${period} | canal ${MonthlyTop.STAFF_VOTE_CHANNEL_ID}]`
+    if (Date.now() < openAt.getTime() || Date.now() >= closeAt.getTime()) {
+        if (startup) console.info(prefix, "Fuera del plazo:", openAt.toISOString(), closeAt.toISOString())
+        return
+    }
 
     checkingStaffVote = true
     try {
         const state = await client.db.fetch(guild.id, { "info.monthlyStaffVote": 1 }).lean().exec()
-        if (!state) return
+        if (!state) return console.warn(prefix, "Servidor no encontrado en MongoDB")
         const vote = state.info?.monthlyStaffVote
-        if (MonthlyTop.shouldSkipStaffVote(vote, period)) return
+        if (MonthlyTop.shouldSkipStaffVote(vote, period)) {
+            if (startup) console.info(prefix, vote.messageId
+                ? `Aviso ya registrado: https://discord.com/channels/${guild.id}/${vote.channelId || MonthlyTop.STAFF_VOTE_CHANNEL_ID}/${vote.messageId}`
+                : "Votación ya cerrada o avisos desactivados")
+            return
+        }
 
         let server = state
         let members
         if (vote?.period !== period || vote.source !== "web") {
             members = await fetchMembersForMaintenance(guild, { force: true })
-            if (!members || !getMemberScanStatus(guild.id).complete) return
+            if (!members || !getMemberScanStatus(guild.id).complete) {
+                console.warn(prefix, `Lista incompleta (${members?.size || 0}/${guild.memberCount}). Solicitando la lista completa a Discord.`)
+                members = await guild.members.fetch({ time: 60_000 })
+                if (!members?.size) return console.warn(prefix, "Discord no devolvió miembros. Se reintentará en 5 minutos.")
+            }
             server = await client.db.fetch(guild.id).exec()
-            if (!server) return
+            if (!server) return console.warn(prefix, "Servidor no encontrado al cargar el equipo")
         }
         const result = await MonthlyTop.startStaffVote(client, guild, server, members, period, closeAt)
-        if (result?.error) console.warn(`Could not start monthly staff vote for ${guild.id}: ${result.error}`)
-        else if (result?.vote && !result.skipped) console.info(`Staff vote ${period} open on the web, Discord message: ${result.vote.messageId || "disabled"}`)
+        if (result?.error) console.warn(prefix, result.error)
+        else if (result?.vote && !result.skipped) console.info(prefix, "Votación abierta. Mensaje:", result.vote.messageId || "avisos desactivados")
     } catch (error) {
-        console.warn(`Could not ensure monthly staff vote for ${guild.id}:`, error.message)
+        console.warn(prefix, error.message)
     } finally {
         checkingStaffVote = false
     }
@@ -534,7 +551,7 @@ client.on("clientReady", () => {
     }, coinSyncDelay)
     scheduleMadridMonthlyRollover()
     scheduleMadridDailyRollover()
-    ensureMonthlyStaffVote()
+    ensureMonthlyStaffVote({ startup: true })
     setInterval(ensureMonthlyStaffVote, 5 * 60 * 1000)
     if (config.enableWebServer) require("./classes/ChristmasReminders").start(client)
 

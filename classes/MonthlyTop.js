@@ -367,7 +367,7 @@ async function closeLegacyStaffPolls(channel, vote) {
     }
 }
 
-async function startStaffVote(client, guild, server, members, period, closeAt, api = StaffMonthlyVoteApi, messagesEnabled = STAFF_VOTE_MESSAGES_ENABLED) {
+async function startStaffVote(client, guild, server, members, period, closeAt, api = StaffMonthlyVoteApi.forClient(client), messagesEnabled = STAFF_VOTE_MESSAGES_ENABLED) {
     const existing = server?.info?.monthlyStaffVote
     if (shouldSkipStaffVote(existing, period, messagesEnabled) || closeAt.getTime() <= Date.now()) {
         return { skipped: true, vote: existing }
@@ -405,16 +405,17 @@ async function startStaffVote(client, guild, server, members, period, closeAt, a
             await client.db.update(guild.id, { $set: { "info.monthlyStaffVote": vote } }).exec()
         }
         if (!messagesEnabled) return { vote }
-        const channel = await resolveChannel(client, vote.channelId || STAFF_VOTE_CHANNEL_ID)
-        if (channel?.guild?.id !== guild.id || !channel.isTextBased()) {
-            return { vote, error: "no se encontró el canal de la votación" }
+        // Un aviso pendiente siempre se publica en el canal configurado en la actualidad.
+        const channel = await client.channels.fetch(STAFF_VOTE_CHANNEL_ID)
+        if (channel?.guild?.id !== guild.id || !channel.isTextBased() || channel.isSendable?.() === false) {
+            return { vote, error: "no se puede publicar en el canal de la votación" }
         }
         if (vote.closesAt <= Date.now()) return { skipped: true, vote }
         const message = await channel.send(buildStaffVoteMessage(period, new Date(vote.closesAt)))
         await client.db.update(guild.id, {
-            $set: { "info.monthlyStaffVote.messageId": message.id }
+            $set: { "info.monthlyStaffVote.channelId": STAFF_VOTE_CHANNEL_ID, "info.monthlyStaffVote.messageId": message.id }
         }).exec()
-        return { vote: { ...vote, messageId: message.id }, message }
+        return { vote: { ...vote, channelId: STAFF_VOTE_CHANNEL_ID, messageId: message.id }, message }
     } catch (error) {
         return { error: error.message, vote }
     }
@@ -488,7 +489,7 @@ async function resolveLegacyStaffVote(client, guild, server, period, vote, chann
     return saveStaffVoteResult(client, guild, finalVote, messagesEnabled)
 }
 
-async function resolveStaffVote(client, guild, server, period, api = StaffMonthlyVoteApi, messagesEnabled = STAFF_VOTE_MESSAGES_ENABLED) {
+async function resolveStaffVote(client, guild, server, period, api = StaffMonthlyVoteApi.forClient(client), messagesEnabled = STAFF_VOTE_MESSAGES_ENABLED) {
     const vote = server?.info?.monthlyStaffVote
     if (!vote || String(vote.period) !== String(period)) return null
     if (vote.closedAt && vote.resultsFinalized) return vote
