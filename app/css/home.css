@@ -1,98 +1,151 @@
-/* Portada: tamaños fluidos y distribución independiente de la dashboard. */
+/* Portada: tamaños fluidos y distribución independiente de la dashboard.
+   theme.css define la portada con !important en varios sitios; por eso se repite aquí. */
 .homePage { min-height: 100svh; overflow-x: clip; background: var(--c-bg); }
 .homePage *, .homePage *::before, .homePage *::after { box-sizing: border-box; }
-.homePage .heroWrap { min-height: 100svh; display: grid; align-items: center; padding: clamp(32px, 7vh, 88px) clamp(20px, 5vw, 80px) !important; background: radial-gradient(ellipse 72% 38% at 8% 8%, rgb(45 212 191 / .12), transparent 72%), radial-gradient(ellipse 62% 34% at 92% 78%, rgb(59 130 246 / .08), transparent 72%), var(--c-bg); }
-.homePage .homeGrid { max-width: 1180px; margin: auto; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 80px); }
+.homePage [hidden] { display: none !important; }
+.homeSrOnly { position: absolute; width: 1px; height: 1px; margin: -1px !important; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.homePage .heroWrap { min-height: 100svh; display: grid; align-items: center; padding: clamp(32px, 7vh, 88px) clamp(20px, 5vw, 80px) !important; background: radial-gradient(ellipse 72% 38% at 8% 8%, rgb(45 212 191 / .12), transparent 72%), radial-gradient(ellipse 62% 34% at 92% 78%, rgb(43 182 115 / .07), transparent 72%), var(--c-bg); }
+.homePage .homeGrid { max-width: 1180px; margin: auto; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: clamp(32px, 4.5vw, 72px); }
 .homePage .homeIntro { min-width: 0; }
-.homePage .homeBrand { gap: 12px; margin: 0 0 28px; min-width: 0; }
-.homePage .homeBrand img { width: 48px; height: 48px; flex: none; border-radius: 14px; box-shadow: 0 0 0 1px var(--c-line-strong); }
-.homeBrandName { display: block; font-size: 15px; font-weight: 700; }
-.homeBrandCaption { display: block; margin-top: 4px; font-size: 12px; color: var(--c-muted); }
-.homePage .homeIntro .heroTitle { font-family: var(--lato) !important; font-weight: 700 !important; font-size: clamp(38px, 4.2vw, 62px) !important; letter-spacing: -.055em; line-height: 1.08 !important; }
-.homePage .homeIntro .heroSubtitle { margin: 22px 0 28px !important; font-size: 16px !important; max-width: 460px; opacity: 1; }
-.homePage .heroButtons { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; width: 100%; }
-.homePage .heroButtons a { text-decoration: none; max-width: 100%; }
+
+/* ---------- Marca ---------- */
+.homePage a.homeBrand { display: flex; align-items: center; gap: 12px; width: fit-content; max-width: 100%; min-height: 48px; margin: 0 0 32px; color: inherit !important; text-decoration: none; border-radius: 14px; }
+.homePage a.homeBrand > span { min-width: 0; }
+.homePage a.homeBrand img { width: 48px; height: 48px; flex: none; border-radius: 14px; box-shadow: 0 0 0 1px var(--c-line-strong); transition: box-shadow .2s, transform .2s; }
+.homePage a.homeBrand:hover img { box-shadow: 0 0 0 2px var(--c-accent); transform: rotate(-3deg); }
+.homePage .homeBrandName { display: block; font-size: 16px; font-weight: 700; color: var(--c-fg); overflow-wrap: break-word; }
+.homePage .homeBrandCaption { display: block; margin-top: 4px; font-size: 13px; color: var(--c-muted); overflow-wrap: break-word; }
+
+/* ---------- Titular ---------- */
+.homePage .homeIntro .heroTitle { font-family: var(--lato) !important; font-weight: 800 !important; font-size: clamp(40px, 4.8vw, 68px) !important; letter-spacing: -.045em; line-height: 1.06 !important; text-wrap: balance; overflow-wrap: break-word; }
+.homePage .heroTitle > span { display: inline-block; color: var(--c-accent); -webkit-text-fill-color: var(--c-accent); }
+.homePage .homeIntro .heroSubtitle { margin: 20px 0 32px !important; font-size: 17px !important; max-width: 480px; text-wrap: pretty; overflow-wrap: break-word; }
+
+/* ---------- Acciones: una principal, el resto secundarias ---------- */
+.homePage .heroButtons { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; width: 100%; }
+.homePage .heroButtons a { display: inline-flex; max-width: 100%; text-decoration: none; border-radius: 12px; }
 .homePage #manageLink { order: -1; }
-.homePage .homeIntro .gradientButton, .homeRankingLink { display: inline-flex; justify-content: center; align-items: center; gap: 10px; min-height: 48px; height: auto !important; min-width: 0; padding: 13px 18px !important; font: 600 13px/1.4 var(--lato) !important; border-radius: 10px !important; cursor: pointer; white-space: normal; }
+.homePage .homeIntro .gradientButton, .homePage .homeRankingLink { display: inline-flex; justify-content: center; align-items: center; gap: 10px; min-height: 52px; height: auto !important; min-width: 0; max-width: 100%; padding: 14px 16px !important; font: 600 15px/1.4 var(--lato) !important; text-align: center; white-space: normal; overflow-wrap: break-word; border-radius: 12px !important; cursor: pointer; transition: background-color .15s, border-color .15s, transform .15s, filter .15s; }
 .homePage .gradientButton svg { width: 20px; height: 20px; flex: none; }
-.homePage #manageButton { box-shadow: none !important; }
-.homeRankingLink { color: var(--c-fg) !important; border: 1px solid var(--c-line-strong); background: var(--c-surface); }
+.homePage .homeIntro #manageButton { box-shadow: 0 8px 28px rgb(45 212 191 / .22) !important; }
+.homePage .homeIntro #addLink .gradientButton, .homePage .homeRankingLink { color: var(--c-fg) !important; border: 1px solid var(--c-line-strong) !important; background: var(--c-surface) !important; box-shadow: none !important; }
+.homePage #manageLink:hover .gradientButton { filter: brightness(1.08); transform: translateY(-1px); }
+.homePage .homeIntro #addLink:hover .gradientButton, .homePage .homeRankingLink:hover { border-color: var(--c-accent) !important; background: var(--c-surface-2) !important; }
+.homePage .heroButtons a:active, .homePage .heroButtons a:active .gradientButton { transform: translateY(1px); filter: brightness(.94); }
 .homePage a:focus-visible, .homePage button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 4px; }
-.homeRankingLink:hover { border-color: var(--c-accent); }
-.homeAccessNote { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--c-muted); }
-.homePage .homeFeatures { margin-top: 32px; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--c-line); padding-top: 22px; }
-.homePage .homeFeatures li { padding: 0; background: none; border: 0; border-radius: 0; min-width: 0; gap: 6px; }
-.homePage .homeFeatures .homeFeatureNumber { color: var(--c-accent); font-size: 11px; margin-bottom: 4px; }
-.homePage .homeFeatures b { font-size: 12px; }
-.homePage .homeFeatures span { font-size: 11px; line-height: 1.5; }
-.homePage .homeTop { min-width: 0; padding: 24px; border-radius: 20px; background: var(--c-surface); border-color: var(--c-line); box-shadow: 0 24px 64px rgb(0 0 0 / .18); backdrop-filter: none; }
-.homePage .homeTopHead { gap: 12px; margin-bottom: 22px; }
-.homeTopEyebrow { display: block; font-size: 9px; font-weight: 600; letter-spacing: .16em; color: var(--c-accent); margin-bottom: 8px; }
-.homePage .homeTopHead h2 { font: 700 23px/1.2 var(--lato) !important; letter-spacing: -.04em; }
-.homePage .homeTopHead a { flex: none; font-size: 12px; }
-.homePage #homeTopList { gap: 4px; }
-.homePage #homeTopList li { grid-template-columns: 26px 36px minmax(0, 1fr) auto; gap: 10px; padding: 12px 8px; border-radius: 10px; background: transparent; }
-.homePage #homeTopList .pos-1 { background: linear-gradient(90deg, rgb(45 212 191 / .10), rgb(45 212 191 / .02)); border-color: rgb(45 212 191 / .15); }
-.homePage #homeTopList .rk { width: 26px; height: 26px; font: 700 12px var(--lato); }
-.homePage #homeTopList img { width: 36px; height: 36px; }
-.homePage #homeTopList .nm { min-width: 0; font-size: 13px; }
-.homePage #homeTopList .lv { font-size: 11px; white-space: nowrap; }
-.homePage #homeTopList li.sk { height: 62px; background: var(--c-surface-2); animation: homeSk 1.2s infinite alternate; }
-.homeTopCaption { font-size: 11px; color: var(--c-muted); margin: 16px 0; }
-.homePage .homeStats { border-top: 1px solid var(--c-line); padding-top: 18px; gap: 16px; }
-.homePage .homeStats div { background: none; border: 0; padding: 0; border-radius: 0; }
-.homePage .homeStats div + div { border-left: 1px solid var(--c-line); padding-left: 20px; }
-.homePage .homeStats b { font: 700 24px var(--lato); letter-spacing: -.04em; }
-.homePage .homeStats span { display: block; margin-top: 6px; font-size: 11px; }
-.homePage #homeTopList .homeTopEmpty { display: block; font-size: 14px; line-height: 1.7; padding: 20px 0; }
-.homeTopEmpty a { display: block; }
-/* ---------- Detalles: enlace de marca, barras de XP y entrada suave ---------- */
-.homePage a.homeBrand { width: fit-content; color: inherit !important; text-decoration: none; border-radius: 14px; transition: opacity .2s; }
-.homePage a.homeBrand:hover { opacity: .85; }
-.homePage a.homeBrand img { transition: transform .25s cubic-bezier(.2,.7,.2,1); }
-.homePage a.homeBrand:hover img { transform: scale(1.05) rotate(-3deg); }
-.homePage .homeBrandName { color: var(--c-fg); }
-/* Cada fila enseña su XP respecto al primero: una línea fina bajo el nombre */
-.homePage #homeTopList li { position: relative; }
-.homePage #homeTopList li[style*="--p"]::after { content: ''; position: absolute; left: 82px; right: 10px; bottom: 5px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgb(45 212 191 / .55) var(--p), rgb(255 255 255 / .05) var(--p)); pointer-events: none; }
-.homePage #homeTopList li[style*="--p"] { animation: homeRow .5s cubic-bezier(.2,.7,.2,1) calc(var(--i, 0) * 55ms) both; }
-.homePage #homeTopList li:hover { background: rgb(255 255 255 / .035); }
-.homePage #homeTopList .pos-1:hover { background: linear-gradient(90deg, rgb(45 212 191 / .14), rgb(45 212 191 / .04)); }
-.homePage .homeTop { position: relative; }
+.homePage .homeArrow { display: inline-block; transition: transform .15s; }
+.homePage a:hover > .homeArrow { transform: translateX(3px); }
+.homePage .homeAccessNote { margin: 14px 0 0; font-size: 13px; line-height: 1.6; color: var(--c-muted); overflow-wrap: break-word; }
+
+/* ---------- Cómo funciona ---------- */
+.homePage .homeFeatures { margin-top: 36px; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--c-line); padding-top: 24px; }
+.homePage .homeFeatures li { padding: 0; background: none; border: 0; border-radius: 0; min-width: 0; gap: 4px; }
+.homePage .homeFeatures .homeFeatureNumber { color: var(--c-accent); font: 700 12px/1.4 var(--lato); font-variant-numeric: tabular-nums; margin-bottom: 6px; }
+.homePage .homeFeatures b { font-size: 14px; line-height: 1.4; overflow-wrap: break-word; }
+.homePage .homeFeatures span:not(.homeFeatureNumber) { font-size: 13px; line-height: 1.5; overflow-wrap: break-word; }
+
+/* ---------- Clasificación ---------- */
+.homePage .homeTop { position: relative; min-width: 0; padding: 24px; border-radius: 20px; background: var(--c-surface); border-color: var(--c-line); box-shadow: 0 24px 64px rgb(0 0 0 / .3); backdrop-filter: none; }
+.homePage .homeTop:focus { outline: none; }
+.homePage .homeTop:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 4px; }
 .homePage .homeTop::before { content: ''; position: absolute; inset: 0 22px auto; height: 1px; background: linear-gradient(90deg, transparent, rgb(45 212 191 / .5), transparent); pointer-events: none; }
-.homePage .homeIntro > * { animation: homeEnter .7s cubic-bezier(.2,.7,.2,1) both; }
-.homePage .homeIntro > :nth-child(2) { animation-delay: 60ms; }
-.homePage .homeIntro > :nth-child(3) { animation-delay: 120ms; }
-.homePage .homeIntro > :nth-child(4) { animation-delay: 180ms; }
-.homePage .homeIntro > :nth-child(n+5) { animation-delay: 240ms; }
-.homePage .homeTop { animation: homeEnter .8s cubic-bezier(.2,.7,.2,1) 140ms both; }
-@keyframes homeEnter { from { opacity: 0; transform: translateY(16px); } }
+.homePage .homeTopHead { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.homePage .homeTopHead > div { min-width: 0; }
+.homePage .homeTopEyebrow { display: block; font-size: 11px; font-weight: 700; letter-spacing: .14em; color: var(--c-accent); margin-bottom: 6px; }
+.homePage .homeTopHead h2 { font: 700 24px/1.2 var(--lato) !important; letter-spacing: -.03em; overflow-wrap: break-word; }
+.homePage .homeTopHead a { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; margin-right: -4px; border-radius: 10px; font-size: 13px; }
+.homePage .homeTopHead a:hover { background: rgb(45 212 191 / .10); }
+.homePage .homeTopHead a:active { background: rgb(45 212 191 / .18); }
+.homePage .homeTopNotice { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: rgb(45 212 191 / .08); border: 1px solid rgb(45 212 191 / .22); font-size: 13px; line-height: 1.45; color: var(--c-fg); overflow-wrap: break-word; }
+.homePage #homeTopList { gap: 4px; min-height: 326px; min-width: 0; }
+.homePage #homeTopList li { position: relative; grid-template-columns: 28px 36px minmax(0, 1fr) auto; gap: 10px; min-width: 0; max-width: 100%; min-height: 62px; padding: 10px 10px 14px; border-radius: 12px; background: transparent; }
+.homePage #homeTopList li:hover { transform: none; background: rgb(255 255 255 / .035); }
+.homePage #homeTopList .pos-1 { background: linear-gradient(90deg, rgb(45 212 191 / .12), rgb(45 212 191 / .03)); border-color: rgb(45 212 191 / .2); }
+.homePage #homeTopList .rk { width: 28px; height: 28px; font: 700 13px var(--lato); }
+.homePage #homeTopList img { width: 36px; height: 36px; display: block; flex: none; background: var(--c-surface-2); }
+.homePage #homeTopList .nm { display: block; min-width: 0; max-width: 100%; font-size: 14px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
+.homePage #homeTopList .lv { font-size: 13px; white-space: nowrap; flex-shrink: 0; text-align: right; }
+/* Cada fila enseña su XP respecto al primero: una línea fina bajo el nombre */
+.homePage #homeTopList li[style*="--p"]::after { content: ''; position: absolute; left: 94px; right: 10px; bottom: 5px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgb(45 212 191 / .6) var(--p), rgb(255 255 255 / .06) var(--p)); pointer-events: none; }
+.homePage #homeTopList li[style*="--p"] { animation: homeRow .4s cubic-bezier(.2,.7,.2,1) calc(var(--i, 0) * 45ms) both; }
+/* Carga: la silueta de una fila real (puesto, avatar, nombre y XP) */
+.homePage #homeTopList li.sk { display: block; height: 62px; padding: 0; animation: homeSkPulse 1.1s ease-in-out infinite alternate; background: var(--c-surface-2); }
+.homePage #homeTopList li.sk::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle 14px at 25px 50%, var(--c-line) 98%, transparent), radial-gradient(circle 18px at 68px 50%, var(--c-line) 98%, transparent), linear-gradient(var(--c-line) 0 0) 96px 50% / 34% 10px no-repeat, linear-gradient(var(--c-line) 0 0) right 12px center / 48px 10px no-repeat; }
+.homePage .homeTopEmpty { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; min-height: 326px; padding: 24px 20px; border: 1px dashed var(--c-line-strong); border-radius: 12px; text-align: center; font-size: 14px; line-height: 1.6; color: var(--c-muted); overflow-wrap: break-word; }
+.homePage .homeTopEmpty p { margin: 0; max-width: 34ch; color: var(--c-fg); font-size: 14px; line-height: 1.6; }
+.homePage .homeTopEmpty.homeTopError { border-color: rgb(255 77 77 / .35); background: rgb(255 77 77 / .04); }
+.homePage .homeTopActions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; max-width: 100%; }
+.homePage .homeRetryBtn, .homePage .homeEmptyLink { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; height: auto; min-width: 0; max-width: 100%; padding: 10px 16px; border-radius: 10px; font: 600 14px/1.3 var(--lato); text-decoration: none; cursor: pointer; white-space: normal; overflow-wrap: break-word; transition: background-color .15s, border-color .15s, transform .15s; }
+.homePage .homeRetryBtn { background: rgb(45 212 191 / .14); color: var(--c-fg); border: 1px solid rgb(45 212 191 / .48); }
+.homePage .homeRetryBtn:hover { background: rgb(45 212 191 / .22); border-color: var(--c-accent); filter: none; }
+.homePage .homeRetryBtn:active { transform: translateY(1px); }
+.homePage .homeRetryBtn:disabled { opacity: .6; cursor: wait; }
+.homePage .homeEmptyLink { border: 1px solid var(--c-line-strong); background: transparent; color: var(--c-fg) !important; }
+.homePage .homeEmptyLink:hover { border-color: var(--c-accent); background: rgb(255 255 255 / .03); }
+.homePage .homeTopCaption { font-size: 12px; line-height: 1.6; color: var(--c-muted); margin: 12px 0 16px; overflow-wrap: break-word; }
+.homePage .homeStats { grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--c-line); padding-top: 18px; margin-top: 0; gap: 16px; }
+.homePage .homeStats div { min-width: 0; background: none; border: 0; padding: 0; border-radius: 0; }
+.homePage .homeStats div + div { border-left: 1px solid var(--c-line); padding-left: 20px; }
+.homePage .homeStats b { font: 700 26px/1.2 var(--lato); letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.homePage .homeStats span { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; overflow-wrap: break-word; }
+
+/* ---------- Entrada suave ---------- */
+.homePage .homeIntro > * { animation: homeEnter .5s cubic-bezier(.2,.7,.2,1) both; }
+.homePage .homeIntro > :nth-child(2) { animation-delay: 40ms; }
+.homePage .homeIntro > :nth-child(3) { animation-delay: 80ms; }
+.homePage .homeIntro > :nth-child(4) { animation-delay: 120ms; }
+.homePage .homeIntro > :nth-child(n+5) { animation-delay: 160ms; }
+.homePage .homeTop { animation: homeEnter .6s cubic-bezier(.2,.7,.2,1) 100ms both; }
+@keyframes homeEnter { from { opacity: 0; transform: translateY(12px); } }
 @keyframes homeRow { from { opacity: 0; transform: translateY(6px); } }
+@keyframes homeSkPulse { to { opacity: .5; } }
+
+/* ---------- Una columna ---------- */
 @media (max-width: 960px) {
-    .homePage .homeGrid { grid-template-columns: minmax(0, 1fr); max-width: 620px; gap: 32px; }
-    .homePage .heroWrap { padding: 40px 24px !important; background: radial-gradient(ellipse 95% 35% at 6% 6%, rgb(45 212 191 / .14), transparent 72%), radial-gradient(ellipse 78% 32% at 94% 74%, rgb(59 130 246 / .09), transparent 74%), var(--c-bg); }
-    .homePage .homeIntro .heroTitle { font-size: clamp(38px, 7vw, 56px) !important; }
+    .homePage .heroWrap { padding: 40px 24px !important; }
+    .homePage .homeGrid { grid-template-columns: minmax(0, 1fr); max-width: 620px; gap: 40px; }
+    .homePage .homeIntro .heroTitle { font-size: clamp(40px, 8vw, 60px) !important; }
     .homePage .homeIntro .heroSubtitle { max-width: 520px; }
 }
-@media (max-width: 480px) {
-    .homePage .heroWrap { padding: 28px 16px !important; background: radial-gradient(ellipse 130% 30% at 0% 7%, rgb(45 212 191 / .16), transparent 74%), radial-gradient(ellipse 110% 26% at 100% 76%, rgb(59 130 246 / .1), transparent 76%), var(--c-bg); }
-    .homePage .homeBrand { margin: 0 0 24px; }
-    .homePage .homeIntro .heroTitle { font-size: clamp(34px, 9vw, 43px) !important; }
-    .homePage .homeIntro .heroSubtitle { font-size: 14px !important; margin: 18px 0 24px !important; }
-    .homePage .heroButtons { flex-direction: column; align-items: stretch; gap: 10px; }
-    .homePage .heroButtons a, .homePage .gradientButton { width: 100%; }
-    .homePage .homeFeatures { gap: 10px; margin-top: 24px; }
-    .homePage .homeFeatures b { font-size: 11px; }
-    .homePage .homeFeatures span { font-size: 10px; }
-    .homePage .homeTop { padding: 18px 14px; border-radius: 16px; }
+@media (max-width: 560px) {
+    .homePage .heroWrap { padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) !important; }
+    .homePage a.homeBrand { margin-bottom: 24px; }
+    .homePage .homeGrid { gap: 32px; }
+    .homePage .homeIntro .heroTitle { font-size: clamp(34px, 11vw, 48px) !important; }
+    .homePage .homeIntro .heroSubtitle { font-size: 16px !important; margin: 16px 0 24px !important; }
+    .homePage .heroButtons { flex-direction: column; gap: 10px; }
+    .homePage .heroButtons a, .homePage .homeIntro .heroButtons .gradientButton { width: 100%; }
+    /* Los tres pasos pasan a lista: en columnas el texto quedaba ilegible */
+    .homePage .homeFeatures { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 28px; padding-top: 20px; }
+    .homePage .homeFeatures li { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; row-gap: 2px; }
+    .homePage .homeFeatures .homeFeatureNumber { grid-row: span 2; margin: 2px 0 0; }
+    .homePage .homeTop { padding: 18px 12px; border-radius: 16px; }
     .homePage .homeTopHead h2 { font-size: 21px !important; }
-    .homePage #homeTopList li { grid-template-columns: 22px 32px minmax(0, 1fr) auto; gap: 8px; padding: 12px 4px; }
+    .homePage #homeTopList li { grid-template-columns: 24px 32px minmax(0, 1fr) auto; gap: 8px; padding-left: 6px; padding-right: 6px; }
     .homePage #homeTopList img { width: 32px; height: 32px; }
-    .homePage #homeTopList .rk { width: 22px; height: 22px; font-size: 11px; }
-    .homePage #homeTopList .nm { font-size: 12px; }
-    .homePage #homeTopList .lv { font-size: 10px; }
-    .homePage #homeTopList li[style*="--p"]::after { left: 66px; right: 6px; }
+    .homePage #homeTopList .rk { width: 24px; height: 24px; font-size: 12px; }
+    .homePage #homeTopList .lv { font-size: 12px; }
+    .homePage #homeTopList li[style*="--p"]::after { left: 78px; right: 6px; }
 }
+
+@media (max-width: 380px) {
+    .homePage #homeTopList li { grid-template-columns: 22px 30px minmax(0, 1fr) auto; gap: 6px; }
+    .homePage #homeTopList img { width: 30px; height: 30px; }
+    .homePage #homeTopList .rk { width: 22px; height: 22px; font-size: 11px; }
+    .homePage #homeTopList li[style*="--p"]::after { left: 70px; right: 6px; }
+    .homePage .homeStats { gap: 10px; }
+    .homePage .homeStats div + div { padding-left: 12px; }
+    .homePage .homeStats b { font-size: 21px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .homePage *, .homePage *::before { animation: none !important; transition: none !important; }
+    .homePage *, .homePage *::before, .homePage *::after { animation: none !important; transition: none !important; }
+    .homePage a:hover > .homeArrow, .homePage a.homeBrand:hover img, .homePage .heroButtons a:hover .gradientButton,
+    .homePage .heroButtons a:active, .homePage .heroButtons a:active .gradientButton, .homePage .homeRetryBtn:active { transform: none !important; }
+}
+@media (forced-colors: active) {
+    .homePage .heading-gradient, .homePage .heroTitle > span, .homePage .brandAccent { background: none; color: CanvasText !important; -webkit-text-fill-color: CanvasText !important; }
+    .homePage #manageButton, .homePage .homeRetryBtn, .homePage .homeEmptyLink { border: 1px solid ButtonText !important; }
+    .homePage .homeTop, .homePage .homeTopNotice, .homePage .homeTopEmpty { border: 1px solid CanvasText !important; }
+    .homePage #homeTopList li.sk { border: 1px solid GrayText !important; }
 }

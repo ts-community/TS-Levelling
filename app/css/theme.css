@@ -498,7 +498,7 @@ code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .9em; 
     #sidebar.open, .lbSidebar.open { visibility: visible; transition-delay: 0s; transform: translateX(0); }
     .sidebarBackdrop.open { background: rgb(0 0 0 / .55); backdrop-filter: blur(3px); }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 .configboxes > .settingBox:not(:first-child) { height: auto; }
 .settingBox textarea { margin-bottom: 14px; }
 
@@ -1683,7 +1683,7 @@ input[type="number"] { min-width: 96px; width: 96px; }
 #lbPodium { margin: 0 auto 18px !important; }
 
 /* ================= v10: cabecera compacta ================= */
-#lbPageHeader {
+#lbPageHeader:not([style*="none"]) {
     display: flex !important; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px;
     max-width: 1080px; width: 90%; box-sizing: border-box;
     margin: 0 auto 18px !important; padding: 22px 0 0 !important;
@@ -1803,7 +1803,7 @@ input[type="number"] { min-width: 96px; width: 96px; }
 .recordsCategory .recordCard.done { border-color: color-mix(in srgb, var(--tone) 45%, transparent) !important; background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 8%, transparent), var(--c-bg) 60%) !important; }
 .recordsCategory .recordCard.done .recordBadge { background: color-mix(in srgb, var(--tone) 15%, transparent) !important; color: var(--tone) !important; border-color: color-mix(in srgb, var(--tone) 35%, transparent) !important; }
 .recordsCategory .recordTierReward { background: color-mix(in srgb, var(--tone) 10%, transparent) !important; color: var(--tone) !important; }
-.recordsCategory .recordTier.locked .recordTierReward { background: var(--c-surface-2) !important; color: rgba(255,255,255,.42) !important; }
+.recordsCategory .recordTier.locked .recordTierReward { background: var(--c-surface-2) !important; color: var(--c-muted) !important; }
 .recordsCategory .recordBar i { background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 70%, black), var(--tone)) !important; }
 .recordsCategory .recordTier.complete .recordTierName { color: var(--tone) !important; }
 
@@ -2119,7 +2119,7 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 #roleList { width: 100% !important; max-width: 980px !important; margin-left: auto !important; margin-right: auto !important; box-sizing: border-box; }
 #roleGrid.ladder { max-width: none; width: 100%; }
 .tierRow { grid-template-columns: 210px minmax(0, 1fr); gap: 32px; padding: 20px 32px; }
-.tierTrack { grid-template-columns: repeat(var(--n), minmax(120px, 1fr)); column-gap: 12px; }
+.tierTrack { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); column-gap: 12px; }
 .tierStepInfo, .tierStepLvl { white-space: nowrap; }
 @media (max-width: 640px) {
     .tierRow { grid-template-columns: 1fr; gap: 16px; padding: 16px; }
@@ -2225,8 +2225,8 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 }
 .tierIconWrap { margin-bottom: 2px; }
 .tierIconWrap .rankDiv { min-width: 22px; height: 22px; font-size: 14px; right: -6px; bottom: -2px; }
-.tierStep:not(.reached):not(.next) .rankDiv { background: #3a3f4d; color: var(--c-muted); }
-.levelSlot:not(.reached):not(.highlightedSlot) .rankDiv { background: #3a3f4d; color: var(--c-muted); }
+.tierStep:not(.reached):not(.next) .rankDiv { background: #3a3f4d; color: var(--c-fg); }
+.levelSlot:not(.reached):not(.highlightedSlot) .rankDiv { background: #3a3f4d; color: var(--c-fg); }
 .lvSumIconWrap { grid-row: 1 / 3; }
 .lvSumIconWrap .rankDiv { min-width: 22px; height: 22px; font-size: 14px; }
 .podRankWrap .rankDiv { min-width: 14px; height: 14px; font-size: 9px; border-width: 1.5px; right: -3px; bottom: -2px; padding: 0 3px; background: var(--medal); }
@@ -2386,7 +2386,7 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 .rankIconOptions button img { width: 24px; height: 24px; object-fit: contain; }
 .rankIconOptions button:hover { background: var(--c-surface-2); color: var(--c-fg); }
 .rankIconOptions button[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--icon-color, var(--c-accent)) 48%, var(--c-surface)); color: var(--c-fg);
+    background: color-mix(in srgb, var(--icon-color, var(--c-accent)) 30%, var(--c-surface)); color: var(--c-fg);
     border-color: color-mix(in srgb, var(--icon-color, var(--c-accent)) 90%, transparent);
 }
 .rankIconOptions button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
@@ -2432,7 +2432,7 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 #leaderboard .mainInfo { display: flex !important; align-items: center; gap: 14px; width: auto !important; min-width: 0; }
 #leaderboard .mainInfo h2[lb=rank] {
     flex: none; width: 46px; margin: 0 !important; padding: 0 !important; text-align: center; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; height: auto !important;
-    font: 400 26px/1 var(--display) !important; color: rgb(255 255 255 / .28) !important; font-variant-numeric: tabular-nums; transition: color .2s;
+    font: 400 26px/1 var(--display) !important; color: #a7b5c7 !important; opacity: 1; font-variant-numeric: tabular-nums; transition: color .2s;
 }
 #leaderboard .mainInfo h2[lb=rank][data-len="3"] { font-size: 21px !important; }
 #leaderboard .mainInfo h2[lb=rank][data-len="4"] { font-size: 17px !important; }
@@ -2453,7 +2453,7 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 #leaderboard p[lb=multiplier] { margin: 0 !important; padding: 2px 8px !important; border-radius: 7px !important; font: 600 11px var(--lato) !important; white-space: nowrap; background: rgb(255 255 255 / .05) !important; border: 1px solid var(--c-line) !important; }
 #leaderboard .progressBar { height: 6px !important; margin: 0 !important; border-radius: 99px !important; background: rgb(255 255 255 / .06) !important; overflow: hidden; }
 #leaderboard .progress { height: 100% !important; border-radius: inherit !important; background: linear-gradient(90deg, var(--c-accent-strong), var(--c-accent)) !important; transform-origin: left; animation: barGrow .9s cubic-bezier(.2,.7,.2,1) calc(var(--i, 0) * 28ms + 120ms) both; }
-#leaderboard .leaderboardSlot.notInServer { opacity: .5; }
+#leaderboard .leaderboardSlot.notInServer { opacity: .78; }
 #leaderboard .leaderboardSlot.notInServer p[lb=name] { text-decoration: none !important; font-style: italic; color: var(--c-muted) !important; }
 @keyframes lbRowIn { from { opacity: 0; transform: translateY(10px); } }
 @keyframes barGrow { from { transform: scaleX(0); } }
@@ -2466,7 +2466,9 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 @media (prefers-reduced-motion: reduce) { #leaderboard .leaderboardSlot, #leaderboard .progress { animation: none; } }
 
 /* Transiciones generales: cambio de pestaña, barras y navegación entre páginas */
-@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+}
 .lbBox:not(#lbPodium) { animation: boxIn .32s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes boxIn { from { opacity: 0; transform: translateY(8px); } }
 .lbNavItem { transition: background .18s, color .18s, transform .18s !important; }
@@ -2655,3 +2657,76 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 #leaderboardTop:hover { border-color: var(--c-accent); }
 #leaderboardTop svg { width: 19px; height: 19px; }
 @media(prefers-reduced-motion:reduce) { #leaderboardTop, .topbar .rankIconOptions button { transition: none !important; } }
+
+/* Navegación y estado de la clasificación */
+#statChips .sMenu { max-height: min(60vh, 36rem); overflow-y: auto; overscroll-behavior: contain; }
+#statChips .sOpt:focus-visible, #statChips .sTrigger:focus-visible,
+#retrySort:focus-visible, #moreLeaderboard:focus-visible {
+    outline: 2px solid var(--c-accent); outline-offset: 2px;
+}
+#statChips .sOpt { scroll-margin-block: 12px; }
+.lbFeedback { width: min(100%, 1080px); margin-inline: auto; text-align: center; }
+#sortStatus, #pageStatus { flex-basis: 100%; margin: 0; text-align: center; line-height: 1.5; }
+#sortStatus:empty, #pageStatus:empty, #retrySort[hidden], #noXPYet[hidden] { display: none !important; }
+#sortStatus:not(:empty) { margin-top: 12px; color: var(--c-fg); }
+#retrySort { margin: 10px auto 16px; padding-inline: 20px; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+    #statChips .sMenu, #statChips .sOpt, #pageInfo #moreLeaderboard { transition: none !important; }
+}
+
+/* Acceso y recuperación cuando no se puede abrir el panel o la clasificación. */
+#uhoh {
+    box-sizing: border-box; width: min(440px, calc(100% - 32px)); margin: clamp(88px, 17vh, 180px) auto 32px;
+    padding: clamp(20px, 5vw, 36px); gap: 16px; text-align: center;
+    border-radius: 22px; border: 1px solid var(--c-line-strong);
+    background: linear-gradient(155deg, rgb(45 212 191 / .07), transparent 50%), var(--c-surface);
+    box-shadow: 0 20px 60px rgb(0 0 0 / .24); overflow-wrap: anywhere;
+}
+#uhoh #errorheader { margin: 0; font: 750 clamp(22px, 5vw, 28px)/1.2 var(--lato); letter-spacing: -.025em; }
+#uhoh #errorfooter, #uhoh #errorhelp { margin: 0; color: var(--c-muted); opacity: 1; line-height: 1.55; }
+#uhoh button, #uhoh #loginbutton {
+    background: var(--c-accent); color: #071613; min-height: 46px; height: auto;
+    font-weight: 700; border-radius: 12px; padding: 12px 18px; width: 100%; white-space: normal;
+}
+#uhoh .errorHome { order: 2; display: inline-flex; align-items: center; min-height: 44px; color: var(--c-fg); }
+#uhoh :focus-visible { outline: 3px solid var(--c-accent); outline-offset: 4px; }
+.adminHeroStats dd, .adminHero h1 { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+    .adminHeroStats > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* Ajustes de desborde, foco, nombres largos/RTL y movimiento reducido */
+.sidebarUserInfo { min-width: 0; flex: 1; }
+.podPlayer { min-width: 0; }
+.podName, #leaderboard .generalInfo p[lb=name], #username, #accountInfo .rkTop .discordName { unicode-bidi: isolate; }
+.podValue { max-width: 100%; overflow-wrap: anywhere; }
+.podMeta { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+.tierBadge > div { min-width: 0; }
+.tierBadge h3 { overflow-wrap: anywhere; }
+.lvSumTop, .lvSumBottom { flex-wrap: wrap; row-gap: 4px; }
+#leaderboard .xpLabel { flex-wrap: wrap; row-gap: 4px; }
+#leaderboard .xpLabel > p { flex-wrap: wrap; row-gap: 2px; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+#leaderboard .xpLabelRight { min-width: 0; max-width: 100%; }
+#leaderboard p[lb=multiplier] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#accountInfo .rkTop .discordName { overflow-wrap: anywhere; }
+#accountInfo .rkProgressHead { flex-wrap: wrap; }
+#accountInfo .statBox .statHead + .statRow ~ .statRow { flex-wrap: wrap; row-gap: 4px; }
+#accountInfo .statBox .statHead + .statRow ~ .statRow .statValue { white-space: normal; overflow-wrap: anywhere; max-width: 100%; min-width: 0; text-align: right; }
+.demoNote.lbBox[box="rank"] { margin-top: 20px; }
+@media (min-width: 901px) {
+    #statChips .sMenu { max-width: min(560px, calc(100vw - var(--sidebar-w) - 48px)); }
+}
+@media (max-width: 420px) {
+    .podPlayer { padding: 0 4px 12px; }
+}
+.lbNavItem:focus-visible, .topbarBrand:focus-visible, .sidebarUserButton:focus-visible,
+.topbarLoginBtn:focus-visible, .hamburgerBtn:focus-visible, #leaderboardTop:focus-visible,
+#earlierLevels:focus-visible, #moreLevels:focus-visible, .userDropdown a:focus-visible,
+.webLink:focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+}
+#serverName:focus, .lbContent:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+    .recordCard, .sTrigger.isLoading::after, .xpModal, #unsavedWarning .unsavedBox p::before { animation: none !important; }
+}

@@ -153,16 +153,21 @@
             .heroTitle { font-size: 34px; }
             .heroSubtitle { font-size: 17px; line-height: 26px; margin-bottom: 26px; }
             .heroButtons { flex-direction: column; width: 100%; gap: 12px; }
-            .heroButtons a, .heroCard > a { display: block; width: 100%; }
+            .heroCard > a { box-sizing: border-box; }
             .gradientButton { width: 100%; min-width: 0; height: 56px; font-size: 18px; }
             .heroBgLogo { width: 560px; height: 560px; }
             .errorCode { font-size: 64px; }
+        }
+        .gradientButton:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+        @media (prefers-reduced-motion: reduce) {
+            .gradientButton, .heroLogoWrap img, .heroCard { transition: none; animation: none; }
+            .gradientButton:hover, .gradientButton:focus-visible { transform: none; }
         }
     </style>
     <link href="/css/theme.css?v=44" type="text/css" rel="stylesheet">
 </head>
 <body>
-    <div class="heroWrap middleflex">
+    <main class="heroWrap middleflex">
         <img class="heroBgLogo" src="/assets/server-icon-512.webp" alt="">
         <div class="heroCard">
             <div class="heroLogoWrap">
@@ -171,11 +176,9 @@
             <p class="errorCode">404</p>
             <h1 class="heroTitle">Esta página no existe</h1>
             <p class="heroSubtitle">Puede que el enlace esté roto o que la página se haya movido.</p>
-            <a href="/">
-                <button class="gradientButton">Volver al inicio</button>
-            </a>
+            <a class="gradientButton" href="/">Volver al inicio</a>
         </div>
-    </div>
+    </main>
 </body>
 
 </html>
