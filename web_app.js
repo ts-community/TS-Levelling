@@ -14,6 +14,7 @@ const Discord = require('discord.js')
 const { REST } = require("@discordjs/rest")
 
 const Tools = require('./classes/Tools.js')
+const { resetXp } = require("./classes/ResetXp.js")
 const Model = require("./classes/DatabaseModel.js");
 const LevelUpEmbed = require('./classes/LevelUpEmbed.js')
 const LevelUpMessage = require("./classes/LevelUpMessage.js")
@@ -955,9 +956,13 @@ app.post("/api/settings", async function(req, res) {
     }
 
     else if (req.body.resetXP) {
-        return client.db.update(guildID, { $unset: { "users": "x" } }).exec().then(() => {
+        try {
+            if (!await resetXp(client, guildID)) return res.apiError("No data!")
             return res.end("All XP reset!")
-        }).catch(console.error)
+        } catch (error) {
+            console.error("Could not reset XP for %s:", guildID, error)
+            return res.status(500).send({ apiError: true, message: "No se pudo reiniciar la XP. Inténtalo de nuevo." })
+        }
     }
 
     let guildData = await client.shard.broadcastEval(async (cl, xd) => {
