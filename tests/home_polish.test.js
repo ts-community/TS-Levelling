@@ -11,7 +11,7 @@ const homeHtml = fs.readFileSync(homeHtmlPath, 'utf8')
 const homeCss = fs.readFileSync(homeCssPath, 'utf8')
 
 function extractInlineScript(html) {
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])
+    const scripts = html.split('<script>').slice(1).map(part => part.split('</script>')[0])
     assert.equal(scripts.length, 1, 'home.html debe tener un único script inline')
     return scripts[0]
 }
