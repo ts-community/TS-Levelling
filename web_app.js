@@ -17,6 +17,7 @@ const Tools = require('./classes/Tools.js')
 const Model = require("./classes/DatabaseModel.js");
 const LevelUpEmbed = require('./classes/LevelUpEmbed.js')
 const LevelUpMessage = require("./classes/LevelUpMessage.js")
+const { pruneMembers } = require("./classes/PruneMembers.js")
 const { unlockWebEasterEgg, resolveServerId, getWebEasterMeta, DEFAULT_EASTEREGG_GUILD_ID } = require("./classes/WebEasterEgg.js")
 const Drops = require("./classes/Drops.js")
 const { createDropRateLimiter } = require("./app/celebration-page.js")
@@ -1127,13 +1128,13 @@ app.post("/api/pruneMembers", async function(req, res) {
     }
 
     else {
-        let newUsers = {}
-        vals.forEach(x => {
-            if ((x[1].xp || 0) >= num) newUsers[x[0]] = x[1]
-        })
-        client.db.update(guildID, { $set: { users: newUsers } }).exec().then(() => {
+        try {
+            if (!await pruneMembers(client, guildID, num)) return res.apiError("No data!")
             return res.end(`Successfully pruned ${toPrune} user${toPrune == 1 ? "" : "s"}!`)
-        }).catch(console.error)
+        } catch (error) {
+            console.error("Could not prune members for %s:", guildID, error)
+            return res.status(500).send({ apiError: true, message: "No se pudo podar a los miembros. Inténtalo de nuevo." })
+        }
     }
 
 })
