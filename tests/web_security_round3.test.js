@@ -196,6 +196,23 @@ test('El easter egg no suma XP a quien no está en el servidor indicado', async 
     assert.equal(insider.updates[0].change.$set[`users.${member}.records.web_easter:1`], true)
 })
 
+test('Un drop solo se entrega a miembros y no gasta el reclamo de los demás', async t => {
+    const drops = { ABCDEF: { name: 'Premio', kind: 'xp', amount: 50, maxClaims: 5, claims: [], expiresAt: Date.now() + 60000 } }
+    const Drops = require('../classes/Drops')
+    const claim = t.mock.method(Drops, 'claimDrop', async () => ({ ok: true, drop: drops.ABCDEF, claimsLeft: 4 }))
+    const open = async isMember => {
+        const site = await fixture(t, { isMember, db: { fetch: () => ({ exec: async () => ({ drops }) }) } })
+        return site.request(`/drop/${guildID}/ABCDEF`)
+    }
+    const outsider = await open(false)
+    assert.equal(outsider.status, 403)
+    assert.match(outsider.text, /No has gastado tu reclamo/)
+    assert.equal((await open(null)).status, 503)
+    assert.equal(claim.mock.callCount(), 0)
+    assert.equal((await open(true)).status, 200)
+    assert.equal(claim.mock.callCount(), 1)
+})
+
 test('La invitación no admite parámetros añadidos a la dirección de Discord', async t => {
     const { request } = await fixture(t)
     const bad = new URL((await request('/invite/1%26client_id=666')).headers.location)
