@@ -3,6 +3,8 @@ const Missions = require('../classes/ChristmasMissions')
 const { calendarToken, verifyCalendarToken } = require('../classes/BrowserSession')
 const { createDropRateLimiter } = require('../app/celebration-page')
 const page = require('../app/christmas-page')
+const express = require('express')
+const { join } = require('node:path')
 
 function viewer(user) {
     if (!/^\d{17,20}$/.test(user?.id)) return null
@@ -23,9 +25,16 @@ module.exports = function register(app, client, getDiscordInfo, options = {}) {
         res.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://cdn.discordapp.com; frame-ancestors 'none'; base-uri 'none'")
         next()
     }
-    app.get(['/navidad', '/calendario-navidad', '/misiones-de-navidad'], (req, res) => {
+    // Los recursos cuelgan de la ruta del calendario para no mezclarse con los de la web principal.
+    const cache = { setHeaders: (res) => res.set('Cache-Control', 'v' in res.req.query
+        ? 'public, max-age=31536000, immutable' : 'public, max-age=86400') }
+    for (const dir of ['assets', 'css']) app.use(path + '/' + dir, express.static(join(__dirname, '../app', dir), cache))
+    const target = req => {
         const day = req.query.dia
-        res.redirect(base + (typeof day === 'string' && /^(?:[1-9]|1[0-4])$/.test(day) ? '?dia=' + day : ''))
+        return base + (typeof day === 'string' && /^(?:[1-9]|1[0-4])$/.test(day) ? '?dia=' + day : '')
+    }
+    app.get(['/navidad', '/calendario-navidad', '/misiones-de-navidad'], (req, res) => {
+        res.redirect(target(req))
     })
     // Keep originals outside /assets. Ownership follows the receipt, even if the schedule changes.
     app.get(path + '/sticker/:day', privatePage, limit, async (req, res) => {
@@ -35,10 +44,10 @@ module.exports = function register(app, client, getDiscordInfo, options = {}) {
         const receipt = await Missions.store(client).findOne({ _id: Calendar.payKey(day.id, user.id), status: 'paid' })
         const sticker = receipt?.prize?.sticker
         if (!Object.hasOwn(require('../classes/ChristmasRewards').stickers, sticker)) return res.sendStatus(404)
-        return res.download(require('node:path').join(__dirname, '../assets/navidad', sticker + '.png'), 'TS-' + sticker + '.png')
+        return res.download(join(__dirname, '../assets/navidad', sticker + '.png'), 'TS-' + sticker + '.png')
     })
     app.get(path, privatePage, limit, async (req, res) => {
-        if (req.hostname !== new URL(base).hostname) return res.redirect(base)
+        if (req.hostname !== new URL(base).hostname) return res.redirect(target(req))
         const user = await getDiscordInfo(req, true)
         const model = await Calendar.state(client, cfg, user?.id, options.now?.())
         // Only the anonymous landing page is discoverable. Keep every response uncached.

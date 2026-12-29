@@ -1,10 +1,9 @@
-const Drops = require('./Drops')
 const Rewards = require('./ChristmasRewards')
 const M = require('./ChristmasMissions')
 const { guild, store, fmt } = M
-const { siteURL } = require('../config.json')
 const path = '/calendario-navideno'
-const base = new URL(path, Drops.dropsBaseUrl(siteURL)).href
+// Vive en la web principal: nginx solo envía esta ruta a este proceso.
+const base = 'https://tscommunity.es' + path
 const payKey = (id, user) => 'pay:' + id + ':' + user
 const dayMs = 86400000
 

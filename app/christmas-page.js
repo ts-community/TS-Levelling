@@ -3,6 +3,7 @@ const { fmt, current } = require('../classes/ChristmasCalendar')
 
 const rarity = { verde: 'Especial', azul: 'Superespecial', morado: 'Épico', rojo: 'Mítico', oro: 'Legendario' }
 const { guild, path, base } = require('../classes/ChristmasCalendar')
+const { siteURL } = require('../config.json')
 function theme(day) {
     return rarity[day.art] ? 'standard ' + day.art : day.art === 'inocentes' ? 'prank' : 'festive'
 }
@@ -12,7 +13,7 @@ function edition(day) {
 function box(day) {
     const ext = rarity[day.art] ? 'png' : 'svg'
     const marks = day.art === 'inocentes' ? '<i class="questions" aria-hidden="true"><b>?</b><b>?</b></i>' : ''
-    return `${marks}<img class="gift" src="/assets/navidad/${day.art === 'morado' ? 'rosa' : day.art}.${ext}" alt="">`
+    return `${marks}<img class="gift" src="${path}/assets/navidad/${day.art === 'morado' ? 'rosa' : day.art}.${ext}" alt="">`
 }
 const statuses = { locked: 'Bloqueado', expired: 'Finalizado', claimed: 'Reclamado', active: 'En curso', ready: 'Reclamar', pending: 'En revisión' }
 const icons = {
@@ -44,8 +45,8 @@ function reward(d) {
     const { coins, roles, xp, joker, stickerName } = d.prize
     const paid = d.status === 'claimed'
     const items = [
-        coins && `<span><img src="/assets/navidad/moneda.png" alt="">${fmt(coins)} ${coins === 1 ? 'moneda' : 'monedas'}</span>`,
-        xp && `<span><img src="/assets/icons/xp.png" alt="">${fmt(xp)} XP</span>`,
+        coins && `<span><img src="${path}/assets/navidad/moneda.png" alt="">${fmt(coins)} ${coins === 1 ? 'moneda' : 'monedas'}</span>`,
+        xp && `<span><img src="${path}/assets/icons/xp.png" alt="">${fmt(xp)} XP</span>`,
         ...roles.filter(r => !r.replaced).map(r => `<span>${r.key === 'elfo' ? '🧝' : '❄️'} ${escapeHtml(r.name)}</span>`),
         d.prize.item && `<span>😊 ${escapeHtml(d.prize.item.name)}</span>`,
         joker && '<span>🃏 Comodín de Navidad</span>',
@@ -72,17 +73,17 @@ function mission(d) {
         const hint = t.skipped || t.type !== 'ahorro' ? '' : t.base == null
             ? 'La primera comprobación fija tu saldo inicial. Cuenta lo que aumente entre efectivo y banco.'
             : `Saldo inicial: ${fmt(t.base)}. Meta: ${fmt(t.base + t.goal)}. Cuenta tu mejor saldo entre efectivo y banco.`
-        return `<div class="task${t.skipped ? ' covered' : ''}">${marker}${link}${bar(t)}${t.skipped ? '<div class="used"><img class="joker-icon" alt="" src="/assets/navidad/inocentes.svg"> Completado con el comodín</div>' : ''}${hint ? `<p>${hint}</p>` : ''}</div>`
+        return `<div class="task${t.skipped ? ' covered' : ''}">${marker}${link}${bar(t)}${t.skipped ? '<div class="used"><img class="joker-icon" alt="" src="${path}/assets/navidad/inocentes.svg"> Completado con el comodín</div>' : ''}${hint ? `<p>${hint}</p>` : ''}</div>`
     }).join('')
 }
 function login(id) {
     const next = path + (id ? '?dia=' + id : '')
-    return `<a class="cta" href="/discord?next=${encodeURIComponent(next)}">Entrar con Discord</a>`
+    return `<a class="cta" href="${siteURL}/discord?next=${encodeURIComponent(next)}">Entrar con Discord</a>`
 }
 function jokerPicker(d) {
     if (!d.canSkip) return ''
     const choices = d.tasks.filter(t => t.value < t.goal)
-    return `<details class="choose"><summary><img src="/assets/navidad/inocentes.svg" alt="">Usar comodín</summary>
+    return `<details class="choose"><summary><img src="${path}/assets/navidad/inocentes.svg" alt="">Usar comodín</summary>
         <p>${choices.length > 1 ? 'Elige un objetivo. Tendrás que completar el otro.' : 'Confirmar consume tu único comodín.'}</p>
         ${choices.map(t => `<label><input type="radio" name="objective" value="${t.type}" ${choices.length === 1 ? 'checked' : ''}>
         <span>${escapeHtml(t.label)}</span></label>`).join('')}
@@ -107,14 +108,14 @@ function detail(d, model) {
     const cap = `<div class="cap ${theme(d)}">${keepsake}${box(d)}<span>${edition(d)}</span></div>`
     const prank = paid && d.art === 'inocentes' && d.prize.coins === 1 && d.prize.joker
     const reveal = prank ? `<aside class="surprise" hidden>
-        <div class="flip-coin" aria-hidden="true"><img alt="" src="/assets/navidad/moneda-giro.svg">
+        <div class="flip-coin" aria-hidden="true"><img alt="" src="${path}/assets/navidad/moneda-giro.svg">
             ${Array.from({ length: 7 }, (_, i) => `<i style="transform:translateZ(${i - 3}px)"></i>`).join('')}
-            <img alt="" src="/assets/navidad/moneda-giro.svg"></div>
+            <img alt="" src="${path}/assets/navidad/moneda-giro.svg"></div>
         <div class="magic" aria-hidden="true">${Array.from({ length: 16 }, (_, i) =>
             `<i style="--angle:${i * 22.5}deg">✦</i>`).join('')}</div>
         <div class="joker-card">
             <div class="foil reverse" aria-hidden="true">?</div>
-            <div class="foil front"><img alt="" src="/assets/navidad/inocentes.svg">Comodín<br>de Navidad</div>
+            <div class="foil front"><img alt="" src="${path}/assets/navidad/inocentes.svg">Comodín<br>de Navidad</div>
         </div>
         <b>¡Has recibido 1 moneda!</b><strong>¡Inocente!</strong>
         <button type="button" data-skip>Saltar animación</button></aside>` : ''
@@ -141,7 +142,7 @@ module.exports = function page(model) {
     const title = 'Calendario Navideño - TS Community Brawl'
     const summary = escapeHtml(`Del 24 de diciembre al 6 de enero, abre un regalo cada día a las ${hour} (hora peninsular). Completa misiones en Discord y recupera las de días anteriores.`)
     const canonical = escapeHtml(base)
-    const cover = escapeHtml(new URL('/assets/navidad/portada.jpg', base).href)
+    const cover = escapeHtml(new URL(path + '/assets/navidad/portada.jpg', base).href)
     return `<!doctype html><html lang="es"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#FFD550">
     <meta name="csrf-token" content="${escapeHtml(model.csrf || '')}">
@@ -163,10 +164,10 @@ module.exports = function page(model) {
     <meta name="twitter:title" content="${title}">
     <meta name="twitter:description" content="${summary}">
     <meta name="twitter:image" content="${cover}">
-    <link rel="icon" href="/assets/server-icon-128.webp"><link rel="stylesheet" href="/css/navidad.css?v=2412l">
-    <script defer src="/assets/navidad/calendario.js?v=2412h"></script></head>
+    <link rel="icon" href="${path}/assets/server-icon-128.webp"><link rel="stylesheet" href="${path}/css/navidad.css?v=2412l">
+    <script defer src="${path}/assets/navidad/calendario.js?v=2412h"></script></head>
     <body data-now="${now}">
-    <header><div class="wrap"><a class="brand" href="https://tscommunity.es/"><img width="38" height="38" src="/assets/server-icon-128.webp" alt="">
+    <header><div class="wrap"><a class="brand" href="https://tscommunity.es/"><img width="38" height="38" src="${path}/assets/server-icon-128.webp" alt="">
     <span>TS Community <em>Brawl</em></span></a><div class="tools">
     <button id="rules" aria-label="Cómo jugar" aria-haspopup="dialog"><b aria-hidden="true">?</b><span>Cómo jugar</span></button>
     <div id="account">${account}</div></div></div></header>

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="/css/polaris.css?v=11" type="text/css" rel="stylesheet">
-    <link href="/css/theme.css?v=45" type="text/css" rel="stylesheet">
+    <link href="/css/theme.css?v=51" type="text/css" rel="stylesheet">
     <link rel="icon" href="/assets/favicon.ico" sizes="32x32">
     <link rel="icon" href="/assets/favicon-48.png" type="image/png" sizes="48x48">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
@@ -23,14 +23,14 @@
 
     <div class="topbar">
         <div class="topbarLeft">
-            <button id="sidebarToggle" class="hamburgerBtn" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-            </button>
             <a class="topbarBrand" href="/">
                 <img src="/assets/server-icon-128.webp" alt="">
                 <span>TS Community <span class="brandAccent">Brawl</span></span>
             </a>
         </div>
+        <button id="sidebarToggle" class="hamburgerBtn" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
     </div>
     <div class="sidebarBackdrop" id="sidebarBackdrop"></div>
 
@@ -909,18 +909,23 @@
     $('#userDropdown').on('click', function(e) { e.stopPropagation() })
     $(document).on('click', function() { $('#userMenu').removeClass('open') })
 
+    function setMobileMenu(open) {
+        $('#sidebar, #sidebarBackdrop').toggleClass('open', open)
+        $('#sidebarToggle').attr('aria-expanded', String(open)).attr('aria-label', open ? 'Cerrar menú' : 'Abrir menú')
+    }
     $('#sidebarToggle').on('click', function(e) {
         e.stopPropagation()
-        $('#sidebar').toggleClass('open')
-        $('#sidebarBackdrop').toggleClass('open')
+        setMobileMenu(!$('#sidebar').hasClass('open'))
     })
-    $('#sidebarBackdrop').on('click', function() {
-        $('#sidebar').removeClass('open')
-        $(this).removeClass('open')
+    $('#sidebarBackdrop').on('click', () => setMobileMenu(false))
+    $(document).on('keydown', function(e) {
+        if (e.key === 'Escape' && $('#sidebar').hasClass('open')) {
+            setMobileMenu(false)
+            $('#sidebarToggle').trigger('focus')
+        }
     })
     $(document).on('click', '.category', function() {
-        $('#sidebar').removeClass('open')
-        $('#sidebarBackdrop').removeClass('open')
+        setMobileMenu(false)
     })
 
     const guildID = "1093864130030612521" // servidor único: TS Community Brawl
