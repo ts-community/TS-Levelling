@@ -5,6 +5,8 @@ const secret = randomBytes(32)
 const site = new URL(siteURL)
 const hosts = new Map([[site.hostname, site.origin]])
 if (dropsHostname) hosts.set(dropsHostname, 'https://' + dropsHostname)
+// La web principal solo envía aquí /calendario-navideno.
+hosts.set('tscommunity.es', 'https://tscommunity.es')
 
 function sessionId(req) {
     return parse(req.headers.cookie || '').polaris
