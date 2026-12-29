@@ -637,6 +637,25 @@ async function handleDropClaim(req, res) {
         }))
     }
 
+    // El enlace es público: el premio es solo para quien está en el servidor. Los reservados
+    // también pasan por aquí, porque alguien elegido puede haberse ido después.
+    const isMember = await timed("member", () => Christmas.member(client, String(user.id), guildId).catch(() => null))
+    if (!isMember) {
+        const outside = isMember === false
+        return res.status(outside ? 403 : 503).send(renderCelebrationPage({
+            title: drop.name,
+            message: outside
+                ? `Tienes que estar en el servidor de Discord de <strong>${guildName}</strong> para reclamar este drop. <strong>No has gastado tu reclamo</strong>: únete y vuelve a abrir el enlace.`
+                : "No se ha podido comprobar si estás en el servidor. <strong>No has gastado tu reclamo</strong>: inténtalo de nuevo en un momento.",
+            badge: outside ? "lock" : "alert",
+            kicker: outside ? "Solo para miembros" : "Sin conexión",
+            status: "warning",
+            celebration: false,
+            detailsHtml: dropDetails(drop, left),
+            actionsHtml: outside ? homeButton : `<a class="btn-primary" href="">Reintentar</a>`,
+        }))
+    }
+
     const claimed = await timed("claim", () => Drops.claimDrop(client, guildId, code, String(user.id)))
     if (!claimed.ok) {
         const current = claimed.drop || drop
