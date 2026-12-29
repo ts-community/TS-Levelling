@@ -9,15 +9,17 @@ class LevelUpEmbed {
 
         try { 
             data = JSON.parse(data)
-            let embed = data?.embeds[0]
-            if (!embed || Array.isArray(embed) || typeof embed != "object") this.invalid = true
+            let embed = data?.embeds?.[0]
+            if (!embed || Array.isArray(embed) || typeof embed != "object") {
+                this.invalid = true
+                return
+            }
 
             if (data.content) this.extraContent = data.content
             this.messageEmbed = new Discord.EmbedBuilder(embed); // embed builder helps validate things
 
         }
-        catch(e) {
-            console.log(e)
+        catch {
             this.invalid = true
         }
 

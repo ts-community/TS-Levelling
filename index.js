@@ -8,6 +8,7 @@ const mongoose = require("mongoose")
 const Tools = require("./classes/Tools.js")
 const Model = require("./classes/DatabaseModel.js")
 const MonthlyTop = require("./classes/MonthlyTop.js")
+const { getMadridParts, getStaffVoteWindow } = require("./classes/StaffVoteSchedule.js")
 
 // automatic files: these handle discorad status and version number, manage them with the dev commands
 const autoPath = "./json/auto/"
@@ -132,19 +133,6 @@ function getMadridMonth() {
     return `${values.year}-${values.month}`
 }
 
-function getMadridParts(date) {
-    const parts = new Intl.DateTimeFormat("en", {
-        timeZone: "Europe/Madrid",
-        hourCycle: "h23",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit"
-    }).formatToParts(date)
-    return Object.fromEntries(parts.map(part => [part.type, part.value]))
-}
-
 function getNextMadridMonthStart() {
     const current = getMadridParts(new Date())
     let year = Number(current.year)
@@ -162,33 +150,6 @@ function getNextMadridMonthStart() {
     }
 
     return new Date(utcEstimate)
-}
-
-function getMadridDateAt(year, month, day, hour = 0, minute = 0) {
-    const utcGuess = Date.UTC(year, month - 1, day, hour, minute)
-    for (let offset = -14; offset <= 14; offset++) {
-        const candidate = new Date(utcGuess - offset * 60 * 60 * 1000)
-        const parts = getMadridParts(candidate)
-        if (Number(parts.year) === year &&
-            Number(parts.month) === month &&
-            Number(parts.day) === day &&
-            Number(parts.hour) === hour &&
-            Number(parts.minute) === minute) return candidate
-    }
-    return new Date(utcGuess)
-}
-
-function getStaffVoteWindow(now = new Date()) {
-    const parts = getMadridParts(now)
-    const year = Number(parts.year)
-    const month = Number(parts.month)
-    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
-    const openDay = Math.max(1, daysInMonth - (MonthlyTop.STAFF_VOTE_DAYS_BEFORE_END - 1))
-    return {
-        period: `${year}-${String(month).padStart(2, "0")}`,
-        openAt: getMadridDateAt(year, month, openDay, 0, 0),
-        closeAt: new Date(getMadridDateAt(year, month, daysInMonth, 23, 59).getTime() + 59_999),
-    }
 }
 
 function scheduleMadridMonthlyRollover() {
@@ -227,41 +188,54 @@ function scheduleMadridDailyRollover() {
     }, checkDelay)
 }
 
-const staffVoteStartLocks = new Set()
+// Solo el shard de TS abre la votación. No se hace trabajo extra al recibir mensajes.
+let checkingStaffVote = false
 
-async function maybeStartStaffVote(guild, server, knownMembers) {
-    if (guild.id !== MonthlyTop.MAIN_GUILD_ID || !server) return null
-    const window = getStaffVoteWindow()
-    const now = Date.now()
-    if (now < window.openAt.getTime() || now >= window.closeAt.getTime()) return null
-    const existing = server.info?.monthlyStaffVote
-    if (existing?.period === window.period &&
-        (existing.source === "web" && existing.messageId || existing.winnerId)) return null
-
-    const lockKey = `${guild.id}:${window.period}`
-    if (staffVoteStartLocks.has(lockKey)) return null
-    staffVoteStartLocks.add(lockKey)
-
-    try {
-        const members = knownMembers || await fetchMembersForMaintenance(guild)
-        if (!members) return null
-
-        const result = await MonthlyTop.startStaffVote(client, guild, server, members, window.period, window.closeAt)
-        if (result?.error) console.warn(`Could not start monthly staff vote for ${guild.id}: ${result.error}`)
-        return result
-    } finally {
-        staffVoteStartLocks.delete(lockKey)
-    }
-}
-
-async function ensureMonthlyStaffVote() {
+async function ensureMonthlyStaffVote({ startup = false } = {}) {
     const guild = client.guilds.cache.get(MonthlyTop.MAIN_GUILD_ID)
-    if (!guild) return
+    if (checkingStaffVote) return
+    if (!guild) {
+        if (startup && client.shard.count === 1) console.warn("[staff vote] TS no está en la caché de servidores")
+        return
+    }
+    const { period, openAt, closeAt } = getStaffVoteWindow()
+    const prefix = `[staff vote ${period} | canal ${MonthlyTop.STAFF_VOTE_CHANNEL_ID}]`
+    if (Date.now() < openAt.getTime() || Date.now() >= closeAt.getTime()) {
+        if (startup) console.info(prefix, "Fuera del plazo:", openAt.toISOString(), closeAt.toISOString())
+        return
+    }
+
+    checkingStaffVote = true
     try {
-        const server = await client.db.fetch(guild.id).exec()
-        await maybeStartStaffVote(guild, server)
+        const state = await client.db.fetch(guild.id, { "info.monthlyStaffVote": 1 }).lean().exec()
+        if (!state) return console.warn(prefix, "Servidor no encontrado en MongoDB")
+        const vote = state.info?.monthlyStaffVote
+        if (MonthlyTop.shouldSkipStaffVote(vote, period)) {
+            if (startup) console.info(prefix, vote.messageId
+                ? `Aviso ya registrado: https://discord.com/channels/${guild.id}/${vote.channelId || MonthlyTop.STAFF_VOTE_CHANNEL_ID}/${vote.messageId}`
+                : "Votación ya cerrada o avisos desactivados")
+            return
+        }
+
+        let server = state
+        let members
+        if (vote?.period !== period || vote.source !== "web") {
+            members = await fetchMembersForMaintenance(guild, { force: true })
+            if (!members || !getMemberScanStatus(guild.id).complete) {
+                console.warn(prefix, `Lista incompleta (${members?.size || 0}/${guild.memberCount}). Solicitando la lista completa a Discord.`)
+                members = await guild.members.fetch({ time: 60_000 })
+                if (!members?.size) return console.warn(prefix, "Discord no devolvió miembros. Se reintentará en 5 minutos.")
+            }
+            server = await client.db.fetch(guild.id).exec()
+            if (!server) return console.warn(prefix, "Servidor no encontrado al cargar el equipo")
+        }
+        const result = await MonthlyTop.startStaffVote(client, guild, server, members, period, closeAt)
+        if (result?.error) console.warn(prefix, result.error)
+        else if (result?.vote && !result.skipped) console.info(prefix, "Votación abierta. Mensaje:", result.vote.messageId || "avisos desactivados")
     } catch (error) {
-        console.warn(`Could not ensure monthly staff vote for ${guild.id}:`, error.message)
+        console.warn(prefix, error.message)
+    } finally {
+        checkingStaffVote = false
     }
 }
 
@@ -277,7 +251,7 @@ const monthlyMaintenanceLocks = new Set()
 // lo de un periodo viejo (Tools.getDailyMessages/... con `info`) y cada
 // write autocura su propio marcador (dailyPeriod/monthlyPeriod en message.js
 // y grantRecord). Así el reset es exacto vía scheduler y barato.
-async function processMonthlyMessages(guild, knownServer, knownMembers) {
+async function processMonthlyMessages(guild, knownServer) {
     if (monthlyMaintenanceLocks.has(guild.id)) return { dailyReset: false, monthlyReset: false, skipped: true }
     monthlyMaintenanceLocks.add(guild.id)
 
@@ -297,9 +271,6 @@ async function processMonthlyMessages(guild, knownServer, knownMembers) {
         // hacer doble reset ni comerse el +1 del primero.
         const server = await client.db.fetch(guild.id).exec()
         if (!server) return { dailyReset: false, monthlyReset: false }
-        await maybeStartStaffVote(guild, server, knownMembers).catch(error => {
-            console.warn(`Could not start monthly staff vote for ${guild.id}:`, error.message)
-        })
         let dailyReset = false
         let monthlyReset = false
 
@@ -410,6 +381,7 @@ async function processMonthlyAllGuilds() {
 }
 
 async function processDailyAllGuilds() {
+    ensureMonthlyStaffVote()
     for (const guild of client.guilds.cache.values()) {
         try {
             await processMonthlyMessages(guild)
@@ -431,7 +403,7 @@ async function cleanZeroXpMembers(guild) {
         return
     }
 
-    await processMonthlyMessages(guild, null, members)
+    await processMonthlyMessages(guild)
     const server = await client.db.fetch(guild.id).exec()
     if (!server?.users) return
 
@@ -579,7 +551,8 @@ client.on("clientReady", () => {
     }, coinSyncDelay)
     scheduleMadridMonthlyRollover()
     scheduleMadridDailyRollover()
-    ensureMonthlyStaffVote()
+    ensureMonthlyStaffVote({ startup: true })
+    setInterval(ensureMonthlyStaffVote, 5 * 60 * 1000)
     if (config.enableWebServer) require("./classes/ChristmasReminders").start(client)
 
     // run the web server

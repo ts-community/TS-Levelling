@@ -469,7 +469,7 @@ test('Inocentes no revela su premio en web, aviso, texto alternativo ni imagen a
     assert.equal(await C.claim(client, custom, day.id, user, deps), 'paid')
     const receipt = page(await state())
     assert.match(receipt, /Repetir animación/)
-    assert.match(receipt, /class="flip-coin"[^>]*><img alt="" src="\/assets\/navidad\/moneda-giro\.svg"/)
+    assert.match(receipt, /class="flip-coin"[^>]*><img alt="" src="\/calendario-navideno\/assets\/navidad\/moneda-giro\.svg"/)
     assert.doesNotMatch(receipt, /nova-avatar|nova\.webp/)
 })
 

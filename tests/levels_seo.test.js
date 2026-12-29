@@ -35,3 +35,27 @@ test('el sitemap contiene las seis páginas públicas con títulos, canónicas y
     assert.match(withPageMeta(await readPage('config'),'/ajustes'), /name="robots" content="noindex, nofollow"/)
     assert.doesNotMatch(xml,/ajustes|discord|drop|auth|api\//)
 })
+
+test('Discord recibe una vista previa por página pública con Open Graph de respaldo', () => {
+    const template = '<html><head></head><body></body></html>'
+    for (const [path, [title, description]] of Object.entries(routes)) {
+        const html = withPageMeta(template, path)
+        const [json] = html.split('</head>')[0].match(/(?<=<script id="discord:component-embed" type="application\/json">)[^<]+/g)
+        assert.ok(Buffer.byteLength(json) <= 3000)
+        const { component } = JSON.parse(json)
+        assert.equal(component.type, 17)
+        const [text, separator, collapsible, row] = component.components
+        assert.ok(text.content.includes('[' + title + '](' + base + path + ')'))
+        assert.ok(text.content.includes(description))
+        assert.equal(separator.type, 14)
+        assert.equal(collapsible.type, 24)
+        assert.ok(collapsible.items[0].components[0].content.includes(base + '/rango'))
+        assert.equal(row.type, 1)
+        assert.deepEqual(row.components.map(button => button.url), ['/clasificacion', '/niveles', '/recompensas'].map(route => base + route))
+        assert.ok(row.components.every(button => button.type === 2 && button.style === 5))
+        assert.match(html, /property="og:image"/)
+    }
+    for (const path of ['/ajustes', '/404']) {
+        assert.doesNotMatch(withPageMeta(template, path), /discord:component-embed/)
+    }
+})

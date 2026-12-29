@@ -20,6 +20,29 @@ function escapeHtml(value) {
     })[char])
 }
 
+function discordPreview(title, description, url) {
+    const link = (label, path) => ({ type: 2, style: 5, label, url: base + path })
+    const component = {
+        type: 17, accent_color: 0x00e6a0,
+        components: [
+            { type: 10, content: `-# ${brand}\n## [${title}](${url})\n${description}` },
+            { type: 14 },
+            { type: 24, items: [{
+                label: 'Descubre nuestra comunidad',
+                components: [{
+                    type: 10,
+                    content: `Somos una comunidad española de Brawl Stars. Participa en Discord para ganar XP y desbloquear roles. Consulta [tu rango](${base}/rango) y los [récords del servidor](${base}/records).`
+                }]
+            }] },
+            { type: 1, components: [
+                link('Clasificación', '/clasificacion'), link('Niveles', '/niveles'), link('Recompensas', '/recompensas')
+            ] }
+        ]
+    }
+    const json = JSON.stringify({ component }).replace(/</g, '\\u003c')
+    return Buffer.byteLength(json) <= 3000 ? '<script id="discord:component-embed" type="application/json">' + json + '</script>' : ''
+}
+
 function renderPageMeta({ title, description, url, index = false }) {
     const name = escapeHtml(title + ' - ' + brand)
     const summary = escapeHtml(description)
@@ -39,6 +62,7 @@ function renderPageMeta({ title, description, url, index = false }) {
         '<meta property="og:image:width" content="1200">',
         '<meta property="og:image:height" content="630">',
         '<meta property="og:image:alt" content="Sistema de niveles de ' + brand + '">',
+        index ? discordPreview(title, description, url) : '',
         '<meta name="twitter:card" content="summary_large_image">',
         '<meta name="twitter:title" content="' + name + '">',
         '<meta name="twitter:description" content="' + summary + '">',

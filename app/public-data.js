@@ -95,6 +95,39 @@ function createPublicData({ tools, getSnapshot, getDirectory }) {
         }
     }
 
+    // La portada solo necesita cinco nombres, avatares, XP y dos contadores.
+    // Comparte los filtros de visibilidad del resto de recursos públicos.
+    const previews = new WeakMap()
+    async function homeTop() {
+        const state = await snapshot()
+        const { data } = state
+        if (previews.has(data)) return previews.get(data)
+        const rows = ranking(state, 'xp').rows.slice(0, 5)
+        const pending = getDirectory(rows.map(row => row.id), []).then(result => {
+            if (!result?.server) throw new PublicError(503, 'unavailable', 'Discord no está disponible.')
+            const leaderboard = rows.map(({ id, xp }) => {
+                const member = result.members.find(item => item.id === id)
+                return { xp, avatar: member?.avatar, displayName: member?.nickname || member?.displayName || member?.username }
+            })
+            const totalMessages = Object.values(data.users || {}).reduce((sum, user) => sum + (Number(user?.messages) || 0), 0)
+            const preview = { guild: { members: result.server.members, totalMessages }, leaderboard }
+            previews.set(data, preview)
+            return preview
+        }).catch(error => {
+            previews.delete(data)
+            throw error
+        })
+        previews.set(data, pending)
+        return pending
+    }
+
+    function withHomeTop(html, data) {
+        const preview = previews.get(data)
+        if (!preview?.leaderboard) return html
+        const json = JSON.stringify(preview).replace(/</g, '\\u003c')
+        return html.replace('</head>', () => `<script>window.__HOME_TOP__=${json}</script>\n</head>`)
+    }
+
     async function leaderboard({ sort, page, limit }) {
         const state = await snapshot()
         const ranked = ranking(state, sort).rows
@@ -137,7 +170,7 @@ function createPublicData({ tools, getSnapshot, getDirectory }) {
         }
     }
 
-    return { documentation, rankGuide, leaderboard, member }
+    return { documentation, rankGuide, leaderboard, member, homeTop, withHomeTop }
 }
 
 module.exports = { createPublicData, PublicError }

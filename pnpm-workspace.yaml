@@ -2,3 +2,12 @@ allowBuilds:
   bufferutil: true
   utf-8-validate: true
   zlib-sync: true
+
+# Dependencias indirectas con avisos de seguridad ya corregidos en estas versiones.
+# Se pueden quitar cuando discord.js y Express las pidan por su cuenta.
+overrides:
+  body-parser@1: ^1.20.9
+  proxy-addr@2: ^2.0.8
+  qs@6: ^6.16.1
+  undici@6: ^6.29.1
+  ws@8: ^8.23.0

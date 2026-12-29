@@ -1,10 +1,9 @@
-const Drops = require('./Drops')
 const Rewards = require('./ChristmasRewards')
 const M = require('./ChristmasMissions')
 const { guild, store, fmt } = M
-const { siteURL } = require('../config.json')
 const path = '/calendario-navideno'
-const base = new URL(path, Drops.dropsBaseUrl(siteURL)).href
+// Vive en la web principal: nginx solo envía esta ruta a este proceso.
+const base = 'https://tscommunity.es' + path
 const payKey = (id, user) => 'pay:' + id + ':' + user
 const dayMs = 86400000
 
@@ -73,7 +72,7 @@ async function state(client, cfg, user, now = Date.now()) {
     return { days, now, enabled: cfg.enabled, signedIn: !!user, hour: cfg.hour, end: cfg.end }
 }
 
-async function member(client, user) {
+async function member(client, user, server = guild) {
     const results = await client.shard.broadcastEval(async (c, data) => {
         const server = c.guilds.cache.get(data.guild)
         if (!server) return null
@@ -84,7 +83,7 @@ async function member(client, user) {
             if (e.code === 10007) return false
             throw e
         }
-    }, { context: { guild, user } })
+    }, { context: { guild: server, user } })
     if (!results.some(v => v !== null)) throw Error('Servidor no disponible')
     return results.includes(true)
 }

@@ -1,46 +1,37 @@
-const Tools = require("../../classes/Tools.js")
-let tools = Tools.global
+const tools = require('../../classes/Tools.js').global
 
 module.exports = {
-
-    async run(client, serverID, importSettings={}, jsonData) {
-
-        let details = []
-        let newData = {}
-        let importedUsers = 0
-
-        if (jsonData.xp) jsonData.users = jsonData.xp  // in case someone messes this up
-        if (!jsonData.users && !jsonData.settings && jsonData instanceof Object && !Array.isArray(jsonData)) jsonData = { users: jsonData }   // if no keys provided, assume it's just XP
-
-        if (jsonData.users && importSettings.xp) {
-            let userEntries = Object.entries(jsonData.users)
-            if (!importSettings.isDev && userEntries.length > 2000) return { error: "You can only import up to 2000 users, unless you're a developer of the bot! Remove any invalid IDs, or users with low XP." }
-
-            userEntries.forEach(u => {
-                const [id, x] = u
-                if (id.match(/\d{16,20}/g) && !isNaN(x?.xp)) {
-                    importedUsers++
-
-                    // validate the values here, since the db doesn't
-                    let obj = { xp: Number(x.xp) }
-                    if (!isNaN(x.cooldown)) obj.cooldown = Math.round(x.cooldown)
-                    if (x.hidden) obj.hidden = true
-
-                    newData[`users.${id}`] = obj
+    async run(client, serverID, importSettings = {}, jsonData) {
+        const details = []
+        const data = {}
+        const users = jsonData.xp || jsonData.users || (!jsonData.settings && jsonData)
+        if (users && importSettings.xp) {
+            const entries = Object.entries(users)
+            if (!importSettings.isDev && entries.length > 2000) {
+                return { error: 'Puedes importar hasta 2000 miembros por archivo.', code: 'invalidImport' }
+            }
+            let count = 0
+            for (const [id, user] of entries) {
+                // Una copia completa también incluye fichas que todavía no tienen XP.
+                if (user && typeof user === 'object' && user.xp === undefined) continue
+                const xp = user?.xp
+                if (!/^\d{16,20}$/.test(id) || !(typeof xp === 'number' || (typeof xp === 'string' && xp.trim())) ||
+                    !Number.isFinite(Number(xp)) || Number(xp) < 0) {
+                    return { error: 'Hay identificadores o cantidades de XP no válidos. No se ha importado ningún dato.', code: 'invalidImport' }
                 }
-            })
-            details.push(`${tools.commafy(importedUsers)} user${importedUsers == 1 ? "" : "s"}`)
+                // Actualizar únicamente campos presentes. No perder mensajes, rachas ni récords.
+                data[`users.${id}.xp`] = Number(xp)
+                if (typeof user.cooldown === 'number' && Number.isFinite(user.cooldown)) data[`users.${id}.cooldown`] = Math.round(user.cooldown)
+                if (typeof user.hidden === 'boolean') data[`users.${id}.hidden`] = user.hidden
+                count++
+            }
+            if (count) details.push(`${tools.commafy(count)} miembro${count === 1 ? '' : 's'}`)
         }
-
-        if (jsonData.settings && importSettings.settings) {
-            newData["settings"] = jsonData.settings  // this should really really really really be validated but the schema is enough for me ¯\_(ツ)_/¯ 
-            details.push(`Server settings`)
+        if (jsonData.settings && importSettings.settings && importSettings.isDev) {
+            data.settings = jsonData.settings
+            details.push('Ajustes del servidor')
         }
-
-        if (!details.length) return { error: `No JSON data found! Syntax is { users: {...} }, settings: {...} }` }
-
-        return { data: newData, details }
-
+        if (!details.length) return { error: 'No hay datos que importar para las opciones seleccionadas.', code: 'noData' }
+        return { data, details }
     }
-    
 }
