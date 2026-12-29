@@ -414,7 +414,9 @@ test("el ganador web se decide por votos y el desempate conserva los criterios m
     assert.equal(result.winnerVotes, 5)
     assert.equal(sent[0].flags, MessageFlags.IsComponentsV2)
     assert.match(JSON.stringify(sent[0].components), /<@s2>/)
-    assert.deepEqual(sent[0].allowedMentions.users, ["s2"])
+    assert.match(JSON.stringify(sent[0].components), /<@&1566503572726882476>/)
+    assert.doesNotMatch(JSON.stringify(sent[0].components), /🏆/)
+    assert.deepEqual(sent[0].allowedMentions, { parse: [], users: ["s2"], repliedUser: false })
     assert.equal(sent[0].reply.messageReference, "poll-message")
 })
 

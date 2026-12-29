@@ -484,7 +484,18 @@ code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .9em; 
 
 /* Sidebar móvil */
 @media (max-width: 900px) {
-    #sidebar { box-shadow: 20px 0 50px rgb(0 0 0 / .5); }
+    .topbar:has(> .hamburgerBtn) { gap: 10px; padding-inline: 14px; }
+    .topbar > .hamburgerBtn { width: 44px; height: 44px; margin: 0; }
+    .topbar .topbarBrand { min-width: 0; }
+    .topbar .topbarBrand > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .sidebarBackdrop { top: 64px; }
+    #sidebar, .lbSidebar {
+        left: auto; right: 0; transform: translateX(100%); visibility: hidden;
+        border-left: 1px solid var(--c-line); border-right: 0;
+        box-shadow: -20px 0 50px rgb(0 0 0 / .5);
+        transition: transform .25s ease, visibility 0s .25s;
+    }
+    #sidebar.open, .lbSidebar.open { visibility: visible; transition-delay: 0s; transform: translateX(0); }
     .sidebarBackdrop.open { background: rgb(0 0 0 / .55); backdrop-filter: blur(3px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -658,7 +669,7 @@ body.guestSession .guestHide { display: none !important; }
 
 @media (max-width: 900px) {
     .lbContent { margin-left: 0; padding: 0 14px 40px; }
-    .lbSidebar { box-shadow: 20px 0 50px rgb(0 0 0 / .5); }
+    .topbar:has(.rankIconOptions) .topbarBrand > span { display: none; }
 }
 .leaderboardSlot { box-sizing: border-box; }
 .leaderboardBox { box-sizing: border-box; }
@@ -2615,6 +2626,10 @@ a.lbNavItem:hover, a.category:hover { color: var(--c-fg) !important; }
 .recordIcon svg { stroke-linecap: round; stroke-linejoin: round; }
 .recordsCategory .recordIcon { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--c-accent)) 24%, transparent); }
 .recordCard { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+@media (max-width: 360px) {
+    .topbar .rankIconOptions button[aria-pressed="true"] { width: 38px; }
+    .topbar .rankIconOptions button span { display: none; }
+}
 @media(prefers-reduced-motion:reduce) { .topbar .rankIconOptions button { transition: none; } }
 
 .topbar .rankIconOptions button { justify-content: flex-start; }

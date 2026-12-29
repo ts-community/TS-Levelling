@@ -322,7 +322,12 @@ function buildStaffVoteMessage(period, closeAt) {
 
 function buildStaffVoteResult(vote) {
     const result = vote.winnerId
-        ? `## 🏆 <@${vote.winnerId}>\nEl equipo te ha elegido como **Staff del Mes**. ¡Enhorabuena y gracias por tu trabajo!`
+        ? [
+            `## ¡Enhorabuena, <@${vote.winnerId}>!`,
+            `El equipo te ha elegido como **Staff del Mes**. Como reconocimiento, llevarás el rol <@&${TOP_ROLES.staff[0]}> durante un mes.`,
+            "",
+            "Gracias por el tiempo que dedicas a la comunidad y por estar ahí para ayudar a los demás.",
+        ].join("\n")
         : "La votación ha terminado sin votos. Este mes el reconocimiento queda desierto."
     return {
         flags: MessageFlags.IsComponentsV2,
