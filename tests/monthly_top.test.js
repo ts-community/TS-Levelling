@@ -581,9 +581,9 @@ function voteFixture() {
 
 test("abre y cierra en la web sin tocar Discord ni repetir la operación", async () => {
     const f = voteFixture()
-    assert.equal((await f.open()).vote.messageId, null)
-    assert.equal((await f.open()).skipped, true)
-    assert.equal((await f.close()).winnerId, "s1")
+    assert.equal((await f.open(false)).vote.messageId, null)
+    assert.equal((await f.open(false)).skipped, true)
+    assert.equal((await f.close(false)).winnerId, "s1")
     assert.equal((await f.close(true)).resultsFinalized, true)
     assert.equal((await f.open(true)).skipped, true)
     assert.deepEqual(f.calls, ["open", "save", "close", "save"])
@@ -593,18 +593,30 @@ test("al reiniciar con los avisos desactivados tampoco responde a un anuncio ant
     const f = voteFixture()
     await f.open(true)
     f.calls.length = 0
-    assert.equal((await f.open()).skipped, true)
-    assert.equal((await f.close()).winnerId, "s1")
+    assert.equal((await f.open(false)).skipped, true)
+    assert.equal((await f.close(false)).winnerId, "s1")
     assert.deepEqual(f.calls, ["close", "save"])
 })
 
-test("activar los avisos después de abrir publica una vez sin volver a crear la votación", async () => {
+test("los avisos activos por defecto publican una sola apertura y un solo resultado tras reiniciar", async () => {
     const f = voteFixture()
     await f.open(false)
-    assert.equal((await f.open(true)).vote.messageId, "opening")
-    assert.equal((await f.open(true)).skipped, true)
-    await f.close(false)
-    assert.deepEqual(f.calls, ["open", "save", "channel", "send", "saveId", "close", "save"])
+    assert.equal((await f.open()).vote.messageId, "opening")
+    assert.equal((await f.open()).skipped, true)
+    assert.equal((await f.close()).winnerId, "s1")
+    assert.equal((await f.close()).resultsFinalized, true)
+    assert.equal((await f.open()).skipped, true)
+    assert.deepEqual(f.calls, ["open", "save", "channel", "send", "saveId", "close", "save", "channel", "send"])
+})
+
+test("el resultado muestra el mes del rol incluso al cambiar de año", () => {
+    for (const [period, month] of [["2026-12", "enero"], ["2027-01", "febrero"], ["2027-09", "octubre"]]) {
+        const payload = MonthlyTop.buildStaffVoteResult({ period, winnerId: "s1", messageId: "opening" })
+        const result = payload.components[0].toJSON().components.at(-1).content
+        assert.ok(result.includes(`<@&1566503572726882476> durante todo el mes de **${month}**.`))
+        assert.match(result, /contribuir al crecimiento de TS Community Brawl/)
+        assert.deepEqual(payload.allowedMentions, { parse: [], users: ["s1"], repliedUser: false })
+    }
 })
 
 test("un fallo del canal permite reintentar el aviso y no bloquea el resultado", async () => {

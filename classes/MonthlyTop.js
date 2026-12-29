@@ -22,8 +22,8 @@ const LEGACY_STAFF_TOP_ROLES = [
     "1566503897747427489",
     "1566503915825004696",
 ]
-// Mantener en false hasta aprobar el diseño. Solo controla los avisos de la votación.
-const STAFF_VOTE_MESSAGES_ENABLED = false
+// Solo controla los avisos de apertura y resultado de la votación.
+const STAFF_VOTE_MESSAGES_ENABLED = true
 const STAFF_VOTE_CHANNEL_ID = "1160813323655331850"
 const STAFF_VOTE_URL = "https://panel.tscommunity.es/votacion"
 
@@ -321,12 +321,17 @@ function buildStaffVoteMessage(period, closeAt) {
 }
 
 function buildStaffVoteResult(vote) {
+    // El rol se entrega al cerrar el periodo y se conserva todo el mes siguiente.
+    const [year, month] = vote.period.split("-").map(Number)
+    const rewardMonth = new Date(Date.UTC(year, month, 1)).toLocaleDateString("es-ES", {
+        timeZone: "Europe/Madrid", month: "long",
+    })
     const result = vote.winnerId
         ? [
             `## ¡Enhorabuena, <@${vote.winnerId}>!`,
-            `El equipo te ha elegido como **Staff del Mes**. Como reconocimiento, llevarás el rol <@&${TOP_ROLES.staff[0]}> durante un mes.`,
+            `El equipo te ha elegido como **Staff del Mes**. Como reconocimiento, llevarás el rol <@&${TOP_ROLES.staff[0]}> durante todo el mes de **${rewardMonth}**.`,
             "",
-            "Gracias por el tiempo que dedicas a la comunidad y por estar ahí para ayudar a los demás.",
+            "Gracias por tu dedicación y por contribuir al crecimiento de TS Community Brawl.",
         ].join("\n")
         : "La votación ha terminado sin votos. Este mes el reconocimiento queda desierto."
     return {
