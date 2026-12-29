@@ -46,8 +46,6 @@ const siteURL = tools.WEBSITE
 
 // discord endpoints
 const discordAPI = "https://discord.com/api/v9/"
-const discord_auth = discordAPI + `oauth2/authorize?client_id=${process.env.DISCORD_ID}&redirect_uri=${encodeURIComponent(siteURL)}%2Fauth&response_type=code&scope=identify%20guilds`
-
 // use this for discord requests
 const rest = new REST({ version: '9' }).setToken(process.env.DISCORD_TOKEN);
 
@@ -1496,17 +1494,6 @@ app.get("/api/xp/:id", cors(), async function(req, res) {
 // ======= WELCOME TO THE DISCORD AUTHORIZATION SECTION OF THE CODE! ======= \\
 // ========================================================================= \\
 
-/* STEP 1
-The client visits this URL, which takes them to a Discord authorization page
-By authorizing, they give permission for us to view basic info and see what servers they're in (identify + guilds) */
-// Destino tras el login (p. ej. el drop que se iba a reclamar). Solo rutas
-// relativas internas, para que no sea un open redirect.
-function safeNext(value) {
-    value = String(value || "")
-    if (!/^\/(?!\/)[\w\-\/?=&.%]*$/.test(value) || value.length > 200) return ""
-    return value
-}
-
 // Dominio padre compartido entre la web y el subdominio de drops, para que
 // la cookie de sesión valga en ambos.
 function sharedCookieDomain() {
@@ -1520,52 +1507,9 @@ function sharedCookieDomain() {
     return common.length >= 2 ? "." + common.reverse().join(".") : undefined
 }
 
-app.get("/discord", function(req, res) {
-    const next = safeNext(req.query.next)
-    if (!next) return res.redirect(discord_auth)
-    return res.redirect(discord_auth + "&state=" + Buffer.from(next).toString("base64url"))
+require('./app/discord-login').registerDiscordLogin(app, {
+    siteURL, clientId: process.env.DISCORD_ID, clientSecret: process.env.DISCORD_SECRET, storeAuthToken
 })
-
-/* STEP 2
-After authorizing, Discord redirects them to /auth over on our end, with a few secret codes that we can use
-Think of these codes as a parent signed permission slip for us to get the data they authorized for */ 
-app.get("/auth", async function(req, res) {
-
-    // if they actually authorized, there will be a code here
-    if (req.query.code && req.query.code.length > 10) { 
-
-        // prove we're allowed to do this
-        let authCreds = Buffer.from(`${process.env.DISCORD_ID}:${process.env.DISCORD_SECRET}`).toString('base64');
-
-        // make a request to the discord token endpoint, to show that the code is in the right hands
-        // tried using rest for this but ran into issues, oh well
-        fetch(discordAPI + "oauth2/token", {
-            method: "POST",
-            headers: {
-                "Authorization": `Basic ${authCreds}`,
-                "Content-type": "application/x-www-form-urlencoded"
-            },
-            body: new URLSearchParams({
-                grant_type: 'authorization_code',
-                code: req.query.code,
-                redirect_uri: siteURL + "/auth"
-            })
-        }).then(x => x.json()).then(data => {
-            if (data["error"]) return sendRedirect(res, "/"); // if discord sends an error (fake code, etc)
-            else return storeAuthToken(res, data, decodeNext(req.query.state)) // if we reach here, it means the code was valid! on to step 3!
-        }).catch(e => { console.error(e); sendRedirect(res, "/?authorized") })
-    }
-    
-    // if there's no code, do nothing
-    else sendRedirect(res, "/?authorized");
-})
-
-/* STEP 3
-Discord gave us the codes we need to get their private information, let's goooo!
-Now it gets stored in the database for a week, and we give the client our own made up token so we know when it's them */ 
-function decodeNext(state) {
-    try { return safeNext(Buffer.from(String(state || ""), "base64url").toString()) } catch { return "" }
-}
 
 function storeAuthToken(res, tokens, next) {
     // id de sesión aleatorio criptográfico (antes se armaba con Math.random + la hora)
