@@ -19,6 +19,7 @@ const LevelUpEmbed = require('./classes/LevelUpEmbed.js')
 const LevelUpMessage = require("./classes/LevelUpMessage.js")
 const { unlockWebEasterEgg, resolveServerId, getWebEasterMeta, DEFAULT_EASTEREGG_GUILD_ID } = require("./classes/WebEasterEgg.js")
 const Drops = require("./classes/Drops.js")
+const OAuthState = require("./classes/OAuthState.js")
 const { createDropRateLimiter } = require("./app/celebration-page.js")
 // Tope anti-fuerza-bruta en páginas de drops (ver createDropRateLimiter).
 const dropRateLimit = createDropRateLimiter()
@@ -1520,10 +1521,15 @@ function sharedCookieDomain() {
     return common.length >= 2 ? "." + common.reverse().join(".") : undefined
 }
 
+const oauthCookieOptions = () => ({
+    domain: sharedCookieDomain(), httpOnly: true, sameSite: "lax", secure: String(siteURL).startsWith("https://"),
+})
 app.get("/discord", function(req, res) {
-    const next = safeNext(req.query.next)
-    if (!next) return res.redirect(discord_auth)
-    return res.redirect(discord_auth + "&state=" + Buffer.from(next).toString("base64url"))
+    const { nonce, state } = OAuthState.start(req, safeNext(req.query.next))
+    // Compartida con drops.*: el login puede empezar allí y siempre vuelve a niveles.*
+    res.cookie(OAuthState.COOKIE, nonce, { ...oauthCookieOptions(), maxAge: 10 * 60 * 1000 })
+    res.set("Cache-Control", "no-store")
+    return res.redirect(discord_auth + "&state=" + state)
 })
 
 /* STEP 2
@@ -1532,7 +1538,12 @@ Think of these codes as a parent signed permission slip for us to get the data t
 app.get("/auth", async function(req, res) {
 
     // if they actually authorized, there will be a code here
-    if (req.query.code && req.query.code.length > 10) { 
+    if (typeof req.query.code === "string" && req.query.code.length > 10) {
+        // Un enlace de vuelta que no empezó en este navegador podría ser la
+        // cuenta de otra persona: no se inicia sesión.
+        const next = OAuthState.finish(req)
+        if (next === null) return sendRedirect(res, "/")
+        res.clearCookie(OAuthState.COOKIE, oauthCookieOptions())
 
         // prove we're allowed to do this
         let authCreds = Buffer.from(`${process.env.DISCORD_ID}:${process.env.DISCORD_SECRET}`).toString('base64');
@@ -1552,7 +1563,7 @@ app.get("/auth", async function(req, res) {
             })
         }).then(x => x.json()).then(data => {
             if (data["error"]) return sendRedirect(res, "/"); // if discord sends an error (fake code, etc)
-            else return storeAuthToken(res, data, decodeNext(req.query.state)) // if we reach here, it means the code was valid! on to step 3!
+            else return storeAuthToken(res, data, safeNext(next)) // if we reach here, it means the code was valid! on to step 3!
         }).catch(e => { console.error(e); sendRedirect(res, "/?authorized") })
     }
     
@@ -1563,10 +1574,6 @@ app.get("/auth", async function(req, res) {
 /* STEP 3
 Discord gave us the codes we need to get their private information, let's goooo!
 Now it gets stored in the database for a week, and we give the client our own made up token so we know when it's them */ 
-function decodeNext(state) {
-    try { return safeNext(Buffer.from(String(state || ""), "base64url").toString()) } catch { return "" }
-}
-
 function storeAuthToken(res, tokens, next) {
     // id de sesión aleatorio criptográfico (antes se armaba con Math.random + la hora)
     let randomID = require("crypto").randomBytes(32).toString("hex")
