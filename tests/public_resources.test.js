@@ -478,3 +478,51 @@ test('web record projection hides locked conditions and preserves public progres
     for (const { record } of catalog.hiddenRecords()) for (const tier of record.tiers) assert.ok(!anonymous.includes(tier.desc))
     assertNoSecrets(JSON.stringify(publicRecords()))
 })
+
+test('La portada limita los campos publicados y retira el top al cambiar la visibilidad', async t => {
+    const { state, get } = await serverFixture(t)
+    state.data.settings.leaderboard.maxEntries = 1
+    const response = await get('/api/home-top')
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('cache-control'), /no-store/)
+    const preview = await response.json()
+    assert.deepEqual(preview.leaderboard, [{ xp: 500, displayName: 'Ana\n<script>test</script>' }])
+    assertNoSecrets(JSON.stringify(preview))
+    assert.equal(state.directoryReads, 1)
+    await get('/api/home-top')
+    assert.equal(state.directoryReads, 1)
+    state.data = fixture()
+    state.data.settings.leaderboard.private = true
+    assert.equal((await get('/api/home-top')).status, 403)
+    assert.equal(state.directoryReads, 1)
+    state.data.settings.leaderboard.private = false
+    state.data.settings.enabled = false
+    assert.equal((await get('/api/home-top')).status, 403)
+})
+
+test('El HTML solo incluye el top de su propia versión y permite reintentar si Discord falla', async () => {
+    const { createPublicData } = require('../app/public-data')
+    const state = { data: fixture(), updatedAt: Date.now() }
+    const displayName = 'Precio $& </script> del día'
+    let calls = 0
+    const api = createPublicData({
+        tools: Tools.global, getSnapshot: async () => state,
+        getDirectory: async (requested, roles) => {
+            assert.deepEqual(roles, [])
+            assert.ok(requested.length <= 5 && !requested.includes(ids.hidden))
+            if (++calls === 1) throw Error('offline')
+            return { server: { members: 45 }, members: [{ id: ids.a, displayName }] }
+        }
+    })
+    const html = '<head></head>'
+    await assert.rejects(api.homeTop(), /offline/)
+    assert.equal(api.withHomeTop(html, state.data), html)
+    const [a, b] = await Promise.all([api.homeTop(), api.homeTop()])
+    assert.equal(a, b)
+    assert.equal(calls, 2)
+    const output = api.withHomeTop(html, state.data)
+    assert.equal(output.split('</script>').length, 2)
+    assert.equal(JSON.parse(output.split('__HOME_TOP__=')[1].split('</script>')[0]).leaderboard[0].displayName, displayName)
+    assert.equal(api.withHomeTop(html, fixture()), html)
+    assert.equal(api.withHomeTop(html, undefined), html)
+})

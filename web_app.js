@@ -1,6 +1,8 @@
 // this code is real messy forgive me
 
 const express = require('express')
+require('express-async-errors')
+const { defaultGuildReads, parseWebJSON, responsePolicy, dropPrivacy, webError } = require('./app/http-policy')
 const { csrfGuard, sessionId } = require('./classes/BrowserSession')
 const Christmas = require('./classes/ChristmasCalendar')
 const compression = require('compression')
@@ -14,7 +16,7 @@ const Discord = require('discord.js')
 const { REST } = require("@discordjs/rest")
 
 const Tools = require('./classes/Tools.js')
-const Model = require("./classes/DatabaseModel.js");
+
 const LevelUpEmbed = require('./classes/LevelUpEmbed.js')
 const LevelUpMessage = require("./classes/LevelUpMessage.js")
 const { unlockWebEasterEgg, resolveServerId, getWebEasterMeta, DEFAULT_EASTEREGG_GUILD_ID } = require("./classes/WebEasterEgg.js")
@@ -27,27 +29,25 @@ const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
 
-module.exports = (client) => {
+function createWebApp(client, { authDB, rest, preload = true }) {
 
 const app = express();
 const tools = Tools.global
 
 app.disable('x-powered-by')
+app.use(responsePolicy)
 app.use(compression()) // gzip/brotli para HTML, CSS, JS y JSON (nginx no comprime lo que viene del proxy)
-app.use(express.json({ limit: '20mb' }));  // keeping the limit pretty high for json imports, some servers are like 10+ megabytes
+app.use(parseWebJSON)
 app.use(timeout('20s'));
 app.set('json spaces', 2)
 require('./classes/DropStaff').register(app,client)
 app.use(csrfGuard)
 
-require('express-async-errors') // why is this NEEDED (actually malding)
 
 const siteURL = tools.WEBSITE
 
 // discord endpoints
 const discordAPI = "https://discord.com/api/v9/"
-// use this for discord requests
-const rest = new REST({ version: '9' }).setToken(process.env.DISCORD_TOKEN);
 
 // discord perms
 // kept as BigInt on purpose - guild.permissions can exceed Number.MAX_SAFE_INTEGER for users with lots of perms,
@@ -60,15 +60,6 @@ const server_admin = Discord.PermissionFlagsBits.Administrator
 function hasPerm(permissions, bit) {
     return (BigInt(permissions || 0) & bit) !== 0n
 }
-
-// database
-let schema = new mongoose.Schema({
-    _id: String,
-    access_token: String,
-    refresh_token: String,
-    expires: Number
-}, { collection: "auth" })
-let authDB = new Model("auth", schema)
 
 // ---------- Páginas y archivos estáticos ----------
 // Cada página se sirve con sus CSS/JS/imágenes versionados por contenido
@@ -132,8 +123,19 @@ async function botIsPublic() {
 }
 
 function notFalse(val) {
-    return val && val != "false" && val != "0"
-} 
+    return !!val && val !== "false" && val !== "0"
+}
+
+// Los datos del JSON pueden traer cualquier tipo: un objeto rompe Number() y String(),
+// y null o "" se convertirían en un 0 que nadie ha escrito.
+function toNumber(val) {
+    return typeof val == "number" || (typeof val == "string" && val.trim()) ? Number(val) : NaN
+}
+
+// Evita que un ID con puntos, $ o "constructor" acabe formando otra ruta de Mongo.
+function isDiscordID(val) {
+    return typeof val == "string" && /^\d{10,30}$/.test(val)
+}
 
 function clearDeletedData(settings, roles, channels) {
     if (roles) {
@@ -168,6 +170,12 @@ app.use(function(req, res, next) {
         if (code) error.code = code
         return res.status(400).send(error)
     }
+    next()
+})
+
+// Todas las escrituras de la API eligen el servidor por este campo: un único control de formato.
+app.post("/api/*", (req, res, next) => {
+    if (req.body?.guildID && !isDiscordID(req.body.guildID)) return res.apiError("Servidor no válido.", "invalidServer")
     next()
 })
 
@@ -208,41 +216,13 @@ app.get(OLD_ROUTE_PATHS, (req, res) => {
     const qs = req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : ""
     res.redirect(301, "/" + (OLD_ROUTES[first] || first) + qs)
 })
-// Las APIs también se pueden llamar sin ID; se rellena el del servidor principal
-app.use((req, res, next) => {
-    if (/^\/api\/(leaderboard|settings|xp)\/?$/.test(req.path)) req.url = req.url.replace(/^(\/api\/[a-z]+)\/?/, `$1/${DEFAULT_EASTEREGG_GUILD_ID}`)
-    next()
-})
-// Portada: el top 5 va ya dentro del HTML, así no se ve el esqueleto vacío al cargar.
-// Se pide a la propia API como visitante anónimo (sin cookie: no espera a Discord) y se
-// guarda un minuto; si aún no hay datos, la página lo carga por su cuenta como antes.
-let homeTop = { json: null, at: 0, pending: null }
-function refreshHomeTop() {
-    if (homeTop.pending) return homeTop.pending
-    homeTop.pending = fetch(`http://127.0.0.1:${auth.serverPort}/api/leaderboard?page=1&pageSize=5`, { signal: AbortSignal.timeout(8000) })
-        .then(r => r.ok ? r.json() : null)
-        .then(d => {
-            if (d && d.guild && Array.isArray(d.leaderboard)) homeTop = { json: JSON.stringify({
-                guild: { members: d.guild.members, totalMessages: d.guild.totalMessages },
-                leaderboard: d.leaderboard.slice(0, 5).map(u => ({ xp: u.xp, avatar: u.avatar, nickname: u.nickname, displayName: u.displayName, username: u.username }))
-            }).replace(/</g, "\\u003c"), at: Date.now(), pending: null }
-        })
-        .catch(() => {})
-        .finally(() => {
-            homeTop.pending = null
-            if (!homeTop.json) setTimeout(refreshHomeTop, 10000) // al arrancar los datos aún no están: reintenta
-        })
-    return homeTop.pending
-}
+app.use(defaultGuildReads(DEFAULT_EASTEREGG_GUILD_ID))
+// La portada nunca espera a Discord. Solo incrusta una vista pública vigente.
 app.get("/", (req, res) => {
-    if (Date.now() - homeTop.at > 60 * 1000) refreshHomeTop()
     res.set("Cache-Control", "no-cache")
-    let html = withPageMeta(renderPage("home"), "/")
-    if (homeTop.json) html = html.replace("</head>", `<script>window.__HOME_TOP__=${homeTop.json}</script>\n</head>`)
-    return res.type("html").send(html)
+    const html = withPageMeta(renderPage("home"), "/")
+    return res.type("html").send(publicData.withHomeTop(html, lbCache.current(DEFAULT_EASTEREGG_GUILD_ID)))
 })
-
-
 
 app.get("/easteregg", async function(req, res) {
     res.set("Cache-Control", "no-store")
@@ -283,6 +263,22 @@ app.get("/easteregg", async function(req, res) {
             title: "Easter egg",
             message: "No pude detectar el servidor. Abre el secreto desde la web o añade <strong>?guild=TU_ID</strong> al enlace.",
             kicker: "Sin servidor",
+            badge: "egg",
+            status: "warning",
+            celebration: false,
+            actionsHtml: `<a class="btn-primary" href="/">Volver al inicio</a>`,
+        }))
+    }
+
+    // El ID del servidor llega en la URL: sin esto, cualquiera sumaría XP en un servidor ajeno.
+    const isMember = await Christmas.member(client, user.id, guildId).catch(() => null)
+    if (!isMember) {
+        return res.status(isMember === false ? 403 : 503).send(renderCelebrationPage({
+            title: "Easter egg",
+            message: isMember === false
+                ? "Tienes que estar en el servidor de Discord para reclamar este secreto."
+                : "No se ha podido comprobar si estás en el servidor. Inténtalo de nuevo en un momento.",
+            kicker: isMember === false ? "Solo para miembros" : "Sin conexión",
             badge: "egg",
             status: "warning",
             celebration: false,
@@ -739,10 +735,10 @@ async function handleDropClaim(req, res) {
 }
 
 
-app.get("/drop/:guild/:code", dropRateLimit, handleDropClaim)
+app.get("/drop/:guild/:code", dropPrivacy, dropRateLimit, handleDropClaim)
 // En el subdominio de drops la ruta es corta: drops.tscommunity.es/<guild>/<CODE>.
 // Fuera de él redirige a la completa para no duplicar URLs.
-app.get("/:guild(\\d{10,30})/:code([A-Za-z0-9]{6,12})", function(req, res, next) {
+app.get("/:guild(\\d{10,30})/:code([A-Za-z0-9]{6,12})", dropPrivacy, function(req, res, next) {
     const dropsHost = Drops.dropsHostname()
     if (dropsHost && req.hostname === dropsHost) return dropRateLimit(req, res, () => handleDropClaim(req, res))
     return res.redirect(`/drop/${req.params.guild}/${req.params.code}`)
@@ -752,7 +748,7 @@ if (auth.supportURL) app.get("/support", (req, res) => res.redirect(auth.support
 if (auth.changelogURL) app.get("/changelog", (req, res) => res.redirect(auth.changelogURL))
 
 app.get("/invite/:id?", (req, res) => {
-    res.redirect(`https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=429765545024&scope=bot%20applications.commands${req.params.id ? `&guild_id=${req.params.id}` : ""}`)
+    res.redirect(`https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=429765545024&scope=bot%20applications.commands${isDiscordID(req.params.id) ? `&guild_id=${req.params.id}` : ""}`)
 })
 
 app.get("/api/loggedin", async function(req, res) {
@@ -768,7 +764,7 @@ app.get("/api/discordinfo", async function(req, res) {
 
 app.get("/api/guilds", async function(req, res) {
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!", "login")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     // don't send all user stuff, just the important things
     let userData = { id: user.id, username: user.username, displayName: user.global_name, avatar: user.avatar, color: user.banner_color }
@@ -805,9 +801,9 @@ app.get("/api/guilds", async function(req, res) {
 
 app.get("/api/settings/:id", async function(req, res) {
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!", "login")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
     let serverID = req.params.id
-    if (!serverID) return res.apiError("Invalid server ID!")
+    if (!serverID) return res.apiError("El identificador del servidor no es válido.")
 
     // this allows devs to view and modify ANY SERVER
     // it's actually new to the open source version, previously i hacked together some other thing
@@ -815,13 +811,10 @@ app.get("/api/settings/:id", async function(req, res) {
     let force = tools.isDev(user)
 
     let foundGuild = guilds.find(x => x.id == serverID)
-    if (!foundGuild && !force) return res.apiError("Missing permissions!", "noPerms")
+    if (!foundGuild && !force) return res.apiError("No tienes permiso para gestionar este servidor.", "noPerms")
 
     let canManage = force || canManageServer(foundGuild)
-    if (!canManage) return res.apiError("Missing permissions!", "noPerms")
-
-    let serverData = await client.db.fetch(serverID, ["settings", "info"]) || await client.db.create({ _id: serverID })
-    if (!serverData) return res.apiError("No server data!");
+    if (!canManage) return res.apiError("No tienes permiso para gestionar este servidor.", "noPerms")
 
     let guildData = await client.shard.broadcastEval(async (cl, xd) => {
         const Discord = require('discord.js')
@@ -870,7 +863,11 @@ app.get("/api/settings/:id", async function(req, res) {
     .then(x => x.find(r => r)) // filter out empty shards
     .catch(console.error)
 
-    if (!guildData) return res.apiError("Could not fetch server info!");
+    if (!guildData) return res.apiError("No se pudo consultar el servidor. Comprueba que el bot sigue dentro.");
+
+    // Después de comprobar que el bot está en el servidor, para no crear documentos de servidores ajenos
+    let serverData = await client.db.fetch(serverID, ["settings", "info"]) || await client.db.create({ _id: serverID })
+    if (!serverData) return res.apiError("No hay datos de este servidor.");
 
     let guildInfo = {
         name: guildData.server.name || foundGuild?.name || serverID,
@@ -885,7 +882,8 @@ app.get("/api/settings/:id", async function(req, res) {
 
     let lvlMessage = serverData.settings.levelUp.message
     if (serverData.settings.levelUp.embed && lvlMessage) {
-        serverData.settings.levelUp.message = JSON.stringify(JSON.parse(lvlMessage), null, 2)
+        // Un texto guardado que no sea JSON se muestra tal cual: el panel tiene que abrirse para corregirlo
+        try { serverData.settings.levelUp.message = JSON.stringify(JSON.parse(lvlMessage), null, 2) } catch {}
     }
 
     let ownedServers = guilds.filter(x => x.owner && x.id != serverID).map(x => ({ name: x.name, id: x.id }))
@@ -900,10 +898,11 @@ function validateSetting(val, setting, guildData={}) {
         case "bool":
             return notFalse(val)
         case "int": case "float":
-            let numVal = setting.type == "int" ? Math.round(val) : Number(Number(val).toFixed(setting.precision || 4))
+            let numVal = setting.type == "int" ? Math.round(toNumber(val)) : Number(toNumber(val).toFixed(setting.precision || 4))
             if (isNaN(numVal)) return setting.default
             else return tools.clamp(numVal, setting.min, setting.max)
         case "string":
+            if (!["string", "number"].includes(typeof val)) return setting.default
             let strVal = String(val).slice(0, setting.maxlength || 64).trim()
             if (setting.accept) {
                 let acceptList = setting.accept.filter(x => !x.startsWith("discord:"))
@@ -917,12 +916,14 @@ function validateSetting(val, setting, guildData={}) {
             let collection = []
             if (!val || !Array.isArray(val)) return []
             val.forEach(x => {
+                if (!x || typeof x != "object") return
                 let validated = {}
-                Object.entries(x).forEach(s => {
-                    let [innerKey, innerVal] = s
-                    let foundSetting = setting.values[innerKey]
-                    if (foundSetting) validated[innerKey] = validateSetting(innerVal, foundSetting, guildData)
-                })
+                for (const [innerKey, innerSetting] of Object.entries(setting.values)) {
+                    const innerVal = Object.hasOwn(x, innerKey) ? validateSetting(x[innerKey], innerSetting, guildData) : undefined
+                    if (innerVal !== undefined) validated[innerKey] = innerVal
+                    // Sin rol, canal, nivel o multiplicador válidos la fila daría una XP incorrecta (NaN)
+                    else if (innerSetting.type != "bool") return
+                }
                 collection.push(validated)
             })
             return collection
@@ -931,31 +932,33 @@ function validateSetting(val, setting, guildData={}) {
 
 app.post("/api/settings", async function(req, res) {
     
-    if (typeof req.body != "object") return res.apiError("Invalid save data!");
+    if (typeof req.body != "object") return res.apiError("Los datos enviados no son válidos.");
     let guildID = req.body.guildID
-    if (!guildID) return res.apiError("No guild ID!");
+    if (!guildID) return res.apiError("Falta indicar el servidor.");
 
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     let force = tools.isDev(user);
 
     let foundGuild = guilds.find(x => x.id == guildID)
-    if (!foundGuild && !force) return res.apiError("Not in server!")
+    if (!foundGuild && !force) return res.apiError("No estás en este servidor.", "noPerms")
 
     let canManage = canManageServer(foundGuild)
-    if (!canManage && !force) return res.apiError("Manage server permission required!")
+    if (!canManage && !force) return res.apiError("Necesitas el permiso de gestionar el servidor.", "noPerms")
 
     if (req.body.resetSettings) {
         return client.db.update(guildID, { $unset: { "settings": "x" }, $set: { "info.lastUpdate": Date.now() } }).exec().then(() => {
+            lbCache.invalidate(guildID)
             return res.end("All settings reset!")
-        }).catch(console.error)
+        }).catch(() => res.status(500).json({ apiError: true, message: 'No se pudieron restablecer los ajustes.' }))
     }
 
     else if (req.body.resetXP) {
         return client.db.update(guildID, { $unset: { "users": "x" } }).exec().then(() => {
+            lbCache.invalidate(guildID)
             return res.end("All XP reset!")
-        }).catch(console.error)
+        }).catch(() => res.status(500).json({ apiError: true, message: 'No se pudo restablecer la XP.' }))
     }
 
     let guildData = await client.shard.broadcastEval(async (cl, xd) => {
@@ -969,65 +972,83 @@ app.post("/api/settings", async function(req, res) {
     }, { context: { guildID } })
     .then(x => x.find(r => r))
     .catch(console.error)
-    if (!guildData) return res.apiError("Could not fetch server info!");
+    if (!guildData) return res.apiError("No se pudo consultar el servidor. Comprueba que el bot sigue dentro.");
 
-    let dbObj = { }
-    Object.entries(req.body).forEach(x => {
-        let [key, val] = x
-        let setting = schemaData.settingsIDs[key]
-        if (!setting) return
-        else dbObj["settings." + setting.db] = validateSetting(val, setting, guildData)
-    })
-
-    if (dbObj["settings.levelUp.embed"] && dbObj["settings.levelUp.message"]) {
-        let lvlEmbed = new LevelUpEmbed(dbObj["settings.levelUp.message"])
-        if (lvlEmbed.invalid) {
-            dbObj["settings.levelUp.message"] = ""
-            dbObj["settings.levelUp.embed"] = false
+    const dbObj = {}
+    for (const [key, val] of Object.entries(req.body)) {
+        if (!Object.hasOwn(schemaData.settingsIDs, key)) continue
+        const setting = schemaData.settingsIDs[key]
+        if (key === 'levelUp.message' && (typeof val !== 'string' || val.length > setting.maxlength)) {
+            return res.apiError('El mensaje de subida de nivel no puede superar los 6000 caracteres.', 'invalidMessage')
         }
-        else dbObj["settings.levelUp.message"] = JSON.stringify(lvlEmbed.json())
+        // Discord no admite tantos roles ni canales. Una lista rota no debe vaciar la guardada.
+        if (setting.type === 'collection' && (!Array.isArray(val) || val.length > 1000)) {
+            return res.apiError('La lista de roles o canales no es válida.', 'invalidCollection')
+        }
+        dbObj['settings.' + setting.db] = validateSetting(val, setting, guildData)
+    }
+
+    // El panel solo envía lo modificado: estos ajustes se validan junto a los que ya estaban guardados.
+    const isSent = key => 'settings.' + key in dbObj
+    const related = [['levelUp.embed', 'levelUp.message'], ['gain.min', 'gain.max'], ['curve.1', 'curve.2', 'curve.3']]
+    const stored = related.some(keys => keys.some(isSent) && !keys.every(isSent))
+        ? (await client.db.fetch(guildID, ['settings']))?.settings : null
+    const finalValue = key => {
+        const [group, name] = key.split('.')
+        return isSent(key) ? dbObj['settings.' + key] : stored?.[group]?.[name]
+    }
+
+    if (related[0].some(isSent) && finalValue('levelUp.embed') && finalValue('levelUp.message')) {
+        try {
+            const embed = new LevelUpEmbed(finalValue('levelUp.message'))
+            if (embed.invalid) return res.apiError('Revisa el JSON del mensaje de subida de nivel.', 'invalidMessage')
+            dbObj['settings.levelUp.message'] = JSON.stringify(embed.json())
+        } catch {
+            return res.apiError('Revisa los campos del mensaje de subida de nivel.', 'invalidMessage')
+        }
     }
 
     // prevent min > max
-    let xpMin = dbObj["settings.gain.min"]
-    let xpMax = dbObj["settings.gain.max"]
-    if (xpMin > xpMax) {
+    let xpMin = finalValue("gain.min")
+    let xpMax = finalValue("gain.max")
+    if (related[1].some(isSent) && xpMin > xpMax) {
         dbObj["settings.gain.min"] = xpMax
         dbObj["settings.gain.max"] = xpMin
     }
 
     // prevent 0 curve
-    if (dbObj["settings.curve.3"] == 0 && dbObj["settings.curve.2"] == 0 && dbObj["settings.curve.1"] == 0) dbObj["settings.curve.1"] = 1
+    if (related[2].some(isSent) && related[2].every(key => finalValue(key) === 0)) dbObj["settings.curve.1"] = 1
 
     dbObj['info.lastUpdate'] = Date.now()
 
     try {
         await client.db.update(guildID, { $set: dbObj }).exec()
+        lbCache.invalidate(guildID)
         return res.end("cool and good")
     } catch (error) {
-        console.error(`Could not save settings for ${guildID}:`, error)
+        console.warn('Error al guardar ajustes', error.name)
         return res.status(500).send({ apiError: true, message: "No se pudieron guardar los ajustes. Inténtalo de nuevo." })
     }
 
 })
 
 app.post("/api/sendexample", async function(req, res) {
-    if (typeof req.body != "object") return res.apiError("Invalid data!");
-    if (!req.body.message) return res.apiError("No message!")
+    if (typeof req.body != "object") return res.apiError("Los datos enviados no son válidos.");
+    if (!req.body.message || typeof req.body.message != "string") return res.apiError("Escribe un mensaje antes de probarlo.")
 
     let guildID = req.body.guildID
-    if (!guildID) return res.apiError("No guild ID!");
+    if (!guildID) return res.apiError("Falta indicar el servidor.");
 
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     let foundGuild = guilds.find(x => x.id == guildID)
-    if (!foundGuild) return res.apiError("Not in server!")
+    if (!foundGuild) return res.apiError("No estás en este servidor.", "noPerms")
 
     let canManage = canManageServer(foundGuild)
-    if (!canManage) return res.apiError("Manage server permission required!")
+    if (!canManage) return res.apiError("Necesitas el permiso de gestionar el servidor.", "noPerms")
 
-    let forceLevel = req.body.level ? tools.clamp(Math.round(req.body.level), 1, 1000) : null
+    let forceLevel = toNumber(req.body.level) ? tools.clamp(Math.round(toNumber(req.body.level)), 1, 1000) : null
 
     let guildData = await client.shard.broadcastEval(async (cl, xd) => {
         let guild = cl.guilds.cache.get(xd.guildID)
@@ -1050,10 +1071,10 @@ app.post("/api/sendexample", async function(req, res) {
     .then(x => x.find(r => r)) // filter out empty shards
     .catch(console.error)
 
-    if (!guildData) return res.apiError("Could not fetch server info!");
+    if (!guildData) return res.apiError("No se pudo consultar el servidor. Comprueba que el bot sigue dentro.");
  
     let data = await client.db.fetch(guildID, ["settings", `users.${user.id}`])
-    if (!data || !data.settings) return res.apiError("No data!")
+    if (!data || !data.settings) return res.apiError("No hay datos disponibles.")
     let currentXP = forceLevel ? tools.xpForLevel(forceLevel, data.settings) : (data.users || [])[user.id]?.xp || 42069
     let currentLevel = forceLevel || tools.getLevel(currentXP, data.settings) || 1
 
@@ -1084,7 +1105,7 @@ app.post("/api/sendexample", async function(req, res) {
 
     let storedPreviewUser = (data.users || [])[user.id] || {}
     let lvlMessage = new LevelUpMessage(data.settings, msgData, { level: currentLevel, roleList: guildData.roles, userData: { messages: 0, monthlyMessages: 0, ...storedPreviewUser, xp: currentXP }, example: true })
-    if (lvlMessage.invalid) return res.apiError("Embed is invalid!");
+    if (lvlMessage.invalid) return res.apiError("El embed no es válido.");
      
     let fetchedUser = await client.users.fetch(user.id)
     fetchedUser.send( lvlMessage.msg )
@@ -1093,45 +1114,48 @@ app.post("/api/sendexample", async function(req, res) {
         fetchedUser.send(`**Error sending level up message!**\n\`\`\`${e.message}\`\`\``)
         .then(() => res.end("Error: " + e.message))
         .catch(() => {
-            return res.apiError("Could not fetch server info!");
+            return res.apiError("No se pudo consultar el servidor. Comprueba que el bot sigue dentro.");
         })
     })
 })
 
 app.post("/api/pruneMembers", async function(req, res) {
-    if (typeof req.body != "object") return res.apiError("Invalid data!");
-    let num = Number(req.body.amount)
+    if (typeof req.body != "object") return res.apiError("Los datos enviados no son válidos.");
+    let num = toNumber(req.body.amount)
 
-    if (!num || num <= 0) return res.apiError("No amount!")
+    if (!Number.isFinite(num) || num <= 0) return res.apiError("Indica una cantidad de XP mayor que cero.")
 
     let guildID = req.body.guildID
-    if (!guildID) return res.apiError("No guild ID!");
+    if (!guildID) return res.apiError("Falta indicar el servidor.");
 
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     let foundGuild = guilds.find(x => x.id == guildID)
-    if (!foundGuild) return res.apiError("Not in server!")
+    if (!foundGuild) return res.apiError("No estás en este servidor.", "noPerms")
 
     let canManage = canManageServer(foundGuild)
-    if (!canManage) return res.apiError("Manage server permission required!")
+    if (!canManage) return res.apiError("Necesitas el permiso de gestionar el servidor.", "noPerms")
 
-    let users = await client.db.fetch(guildID, ["users"]).then(x => x.users)
+    let users = await client.db.fetch(guildID, ["users"]).then(x => x?.users)
     let vals = Object.entries(users || {})
-    let toPrune = vals.filter(x => (x[1].xp || 0) < num).length
+    let toPrune = vals.filter(x => !(Number(x[1]?.xp) >= num)).length
 
     if (req.body.confirmPrune != "hell yes") {
         return res.send({ total: vals.length, matches: toPrune })
     }
 
     else {
-        let newUsers = {}
-        vals.forEach(x => {
-            if ((x[1].xp || 0) >= num) newUsers[x[0]] = x[1]
-        })
-        client.db.update(guildID, { $set: { users: newUsers } }).exec().then(() => {
-            return res.end(`Successfully pruned ${toPrune} user${toPrune == 1 ? "" : "s"}!`)
-        }).catch(console.error)
+        // La criba se hace dentro de Mongo: reescribir la lista leída antes borraría la XP y los
+        // miembros que el bot haya guardado mientras tanto.
+        const xp = { $convert: { input: "$$this.v.xp", to: "double", onError: 0, onNull: 0 } }
+        client.db.update(guildID, [{ $set: { users: { $arrayToObject: { $filter: {
+            input: { $objectToArray: { $ifNull: ["$users", {}] } },
+            cond: { $gte: [xp, num] }
+        } } } } }], { updatePipeline: true }).exec().then(() => {
+            lbCache.invalidate(guildID)
+            return res.end(`Se ha retirado de la lista a ${toPrune} miembro${toPrune === 1 ? "" : "s"}.`)
+        }).catch(() => res.status(500).json({ apiError: true, message: 'No se pudo actualizar la lista de participantes.' }))
     }
 
 })
@@ -1142,53 +1166,52 @@ app.post("/api/importfrombot", async function(req, res) {
     req.clearTimeout()
     req.setTimeout(60000)
     
-    if (typeof req.body != "object" || !req.body.import || typeof req.body.import != "object") return res.apiError("Invalid data!");
+    if (typeof req.body != "object" || !req.body.import || typeof req.body.import != "object") return res.apiError("Los datos enviados no son válidos.");
 
     let guildID = req.body.guildID
-    if (!guildID) return res.apiError("No guild ID!");
+    if (!guildID) return res.apiError("Falta indicar el servidor.");
 
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     let isDev = tools.isDev(user)
 
     let foundGuild = guilds.find(x => x.id == guildID)
-    if (!foundGuild && !isDev) return res.apiError("Not in server!")
+    if (!foundGuild && !isDev) return res.apiError("No estás en este servidor.", "noPerms")
 
     let canManage = canManageServer(foundGuild)
-    if (!canManage && !isDev) return res.apiError("Manage server permission required!")
+    if (!canManage && !isDev) return res.apiError("Necesitas el permiso de gestionar el servidor.", "noPerms")
 
     let importSettings = req.body.import || {}
     let bot = importSettings.bot
 
-    if (!Object.keys(importSettings).some(x => x != "bot")) return res.apiError("Invalid import options!")
+    if (!Object.keys(importSettings).some(x => x != "bot")) return res.apiError("Elige qué datos quieres importar.")
 
     if (bot == "json") {
-        if (!req.body.jsonData) return res.apiError("No .json data provided!")    
-        if (!isDev) importSettings.settings = null;  // only devs can import settings
-        else importSettings.isDev = true;
+        if (!req.body.jsonData) return res.apiError("Selecciona un archivo JSON con datos.")    
+        importSettings = { ...importSettings, isDev: !!isDev, settings: !!isDev && importSettings.settings }
     }
 
     let importCode = `${guildID}-${bot}`
-    if (importCooldowns[importCode] && importCooldowns[importCode] >= Date.now()) return res.apiError(`Please wait ${tools.time(importCooldowns[importCode] - Date.now(), 1)} seconds before the next import!`, "importCooldown")
+    if (importCooldowns[importCode] && importCooldowns[importCode] >= Date.now()) return res.apiError(`Espera ${Math.ceil((importCooldowns[importCode] - Date.now()) / 1000)} s antes de la siguiente importación.`, "importCooldown")
 
     let newData;
     if (bot == "polaris") newData = await require("./commands/misc/polaris_transfer.js").run(client, guildID, importSettings, guilds)
     else if (bot == "json") newData = await require("./commands/misc/json_import.js").run(client, guildID, importSettings, req.body.jsonData)
 
     if (newData && newData.error) return res.apiError(newData.error, newData.code)
-    else if (!newData || !newData.data || !Object.keys(newData.data).length) return res.apiError("No data!", "noData")
+    else if (!newData || !newData.data || !Object.keys(newData.data).length) return res.apiError("No hay datos disponibles.", "noData")
 
     else {
         client.db.update(guildID, { $set: newData.data }).exec()
         .then(() => {
+            lbCache.invalidate(guildID)
             importCooldowns[importCode] = Date.now() + 60000
-            res.end("Successfully imported!\n" + (newData.details || []).map(x => "- " + x).join("\n"))
+            res.end("Importación completada.\n" + (newData.details || []).map(x => "- " + x).join("\n"))
         })
         .catch((e) => {
-            console.error(e)
-            if (bot == "json") return res.apiError(`The database rejected your json! Are the settings you provided valid? (Error: ${e.message})`)
-            else return res.apiError(`Database error: ${e.message}`)
+            console.warn('Error de importación', e.name)
+            return res.status(500).json({ apiError: true, message: 'No se pudo completar la importación. Comprueba los datos antes de reintentar.' })
         })
     }
 
@@ -1200,55 +1223,36 @@ app.post("/api/importfrombot", async function(req, res) {
 // (marcador por usuario manda, fallback el marcador global del server).
 const { TOP_VIEWS, periodContext, effectiveMessages, rankedRows } = require('./classes/WebLeaderboard')
 
-// ---- Caché de la clasificación ----
-// El documento de un servidor grande pesa ~1 MB y la BD remota tarda ~9 s en enviarlo.
-// Guardamos una copia en memoria y la refrescamos en segundo plano (como mucho cada 60 s),
-// así las páginas de clasificación cargan al instante con datos de hace menos de un minuto.
+// Un único documento por servidor. Las categorías se ordenan bajo demanda.
 const lbCache = require('./classes/LeaderboardCache')({
     load: guildID => client.db.fetch(guildID).then(doc => doc ? doc.toObject() : null),
     onLoad: (guildID, data) => {
-        if (guildID == DEFAULT_EASTEREGG_GUILD_ID && data) setTimeout(warmRankings, 200)
+        if (guildID === DEFAULT_EASTEREGG_GUILD_ID && data) publicData.homeTop().catch(() => {})
     },
 })
-const loadLbData = guildID => lbCache.refresh(guildID)
-const getLbData = (guildID, options) => lbCache.get(guildID, options)
-
-// Tras cada refresco de datos se calculan en segundo plano todos los órdenes de la clasificación
-// (y las fichas de sus miembros), para que ningún visitante pague ese primer cálculo.
-let warmingRankings = false
-async function warmRankings() {
-    if (warmingRankings) return
-    warmingRankings = true
-    try {
-        for (const key of Object.keys(TOP_VIEWS)) {
-            await fetch(`http://127.0.0.1:${auth.serverPort}/api/leaderboard?page=1&sort=${key}`, { signal: AbortSignal.timeout(10000) }).catch(() => {})
-        }
-    } finally { warmingRankings = false }
-}
-
-setTimeout(() => loadLbData(DEFAULT_EASTEREGG_GUILD_ID).catch(() => {}), 15000) // precarga del servidor principal
-
 const getWebDirectory = require('./classes/PublicDirectory')(client)
-require('./app/public-resources').registerPublicResources(app, {
+const publicDependencies = {
     tools,
     getSnapshot: async () => {
-        const data = await getLbData(DEFAULT_EASTEREGG_GUILD_ID, { fresh: true })
+        const data = await lbCache.get(DEFAULT_EASTEREGG_GUILD_ID, { fresh: true })
         return { data, updatedAt: lbCache.peek(DEFAULT_EASTEREGG_GUILD_ID)?.at }
     },
     getDirectory: (members, roles) => getWebDirectory(DEFAULT_EASTEREGG_GUILD_ID, members, roles),
-})
+}
+const publicData = require('./app/public-resources').registerPublicResources(app, publicDependencies)
+if (preload) setTimeout(() => lbCache.get(DEFAULT_EASTEREGG_GUILD_ID).catch(() => {}), 15000).unref()
 
 app.get("/api/leaderboard/:id", cors(), async function(req, res) {
     res.set('Cache-Control', 'no-store') // Includes the signed-in member's own record unlocks.
     let guildID = req.params.id
 
-    let data = await getLbData(guildID)
-    if (!data) return res.apiError("Invalid server!", "invalidServer");
+    let data = await lbCache.get(guildID, { fresh: true })
+    if (!data) return res.apiError("Este servidor no existe o no tiene datos.", "invalidServer");
 
     let settings = JSON.parse(JSON.stringify(data.settings)) // copia: más abajo se modifica
-    if (!settings.enabled) return res.apiError("XP is disabled in this server!", "xpDisabled")
+    if (!settings.enabled) return res.apiError("La XP está desactivada en este servidor.", "xpDisabled")
 
-    let singleUser = (req.query.user && req.query.user.match(/^\d{10,30}$/) ? req.query.user : null)
+    let singleUser = (typeof req.query.user === "string" && req.query.user.match(/^\d{10,30}$/) ? req.query.user : null)
 
     let [userInfo, guildInfo] = singleUser ? [null, null] : await getDiscordInfo(req)
     let loggedIn = userInfo && guildInfo && userInfo.id
@@ -1257,7 +1261,7 @@ app.get("/api/leaderboard/:id", cors(), async function(req, res) {
     let isDev = tools.isDev(userInfo)
     let isMod = loggedIn && canManageServer(guildInfo.find(x => x.id == guildID))
 
-    if (!isMod && settings.leaderboard.disabled) return res.apiError("The leaderboard is disabled in this server!", "leaderboardDisabled")
+    if (!isMod && settings.leaderboard.disabled) return res.apiError("La clasificación está desactivada en este servidor.", "leaderboardDisabled")
 
     // private leaderboard
     if (settings.leaderboard.private && !isInGuild) return res.apiError(loggedIn ? "Only server members can access this leaderboard!" : "This leaderboard is private! Login is required.", "privateLeaderboard")
@@ -1265,13 +1269,13 @@ app.get("/api/leaderboard/:id", cors(), async function(req, res) {
     let minLeaderboardXP = settings.leaderboard.minLevel > 1 ? tools.xpForLevel(settings.leaderboard.minLevel, settings) : 0
 
     let rewardList = settings.leaderboard.hideRoles ? [] : settings.rewards.filter(x => x.level <= settings.maxLevel)
-    let importantRoles = settings.multipliers.roles.concat(rewardList).map(x => x.id)
+    let importantRoles = (settings.hideMultipliers ? [] : settings.multipliers.roles).concat(rewardList).map(x => x.id)
     
     // convert xp object to array (+ remove useless info like cooldowns).
     // ?sort= elige la categoría (como las vistas de /top del bot); por
     // defecto XP total. Todas las categorías salen del mismo pool de
     // "clasificados" (XP > 0, sin ocultos) para que los rangos cuadren.
-    let sortKey = Object.prototype.hasOwnProperty.call(TOP_VIEWS, req.query.sort) ? req.query.sort : "xp"
+    let sortKey = typeof req.query.sort === "string" && Object.hasOwn(TOP_VIEWS, req.query.sort) ? req.query.sort : "xp"
     let sortView = TOP_VIEWS[sortKey]
     let pkCtx = { ...periodContext(), info: data.info }
 
@@ -1284,12 +1288,13 @@ app.get("/api/leaderboard/:id", cors(), async function(req, res) {
         if (id && u && u.xp > 0 && u.hidden) hiddenMembers.push({ id, xp: u.xp })
     })
 
-    let xpArray = ranked.map(r => ({ ...r }))
+    let xpArray = ranked
 
     if (hiddenMembers.length) hiddenMembers = hiddenMembers.sort((a, b) => b.xp - a.xp)
 
     let trueTotalXP = xpArray.length
-    let foundUser = xpArray.find(x => x.id == userInfo?.id)
+    const ownRow = loggedIn && xpArray.find(x => x.id === userInfo.id)
+    let foundUser = ownRow ? { ...ownRow } : null
     if (!foundUser) {
         let foundHidden = hiddenMembers.find(x => x.id == userInfo?.id)
         if (foundHidden) {
@@ -1308,35 +1313,31 @@ app.get("/api/leaderboard/:id", cors(), async function(req, res) {
     
     let guildData = structuredClone(await getWebDirectory(guildID, memberList, importantRoles))
 
-    if (!guildData) return res.apiError("Couldn't get server data!")
+    if (!guildData) return res.apiError("No se pudieron obtener los datos del servidor.")
 
     let guildMembers = guildData.members
 
     settings = clearDeletedData(settings, guildData.roles)
     if (rewardList.length) rewardList = settings.rewards
 
-    paginated = paginated.map(raw => {
-        let data = raw
-        let found = guildMembers.find(g => g.id == data.id)
-        if (found) data = Object.assign(data, found)
-        else data.missing = true
-        return data
-    })
+    // No modificar las filas compartidas ni copiar toda la clasificación por página.
+    const membersById = new Map(guildMembers.map(member => [member.id, member]))
+    paginated = paginated.map(row => ({ ...row, ...(membersById.get(row.id) || { missing: true }) }))
 
     // if logged in, show level info
     let userLevel = { noLogin: true }
     if (loggedIn) {
         let foundInPage = paginated.find(x => x.id == userInfo.id && !x.missing)
-        if (foundInPage) userLevel = foundInPage
+        if (foundInPage) userLevel = { ...foundInPage }
         else {
-            let foundAsMember = guildMembers.find(x => x.id == userInfo.id)
+            let foundAsMember = membersById.get(userInfo.id)
             if (!foundAsMember && isInGuild) foundAsMember = {
                 partial: true, id: userInfo.id, username: userInfo.username, displayName: userInfo.global_name,
                 discriminator: userInfo.discriminator || "0", color: "#" + (userInfo.accent_color || 0xffffff).toString(16),
                 avatar: `https://cdn.discordapp.com/avatars/${userInfo.id}/${userInfo.avatar}`, roles: []
             }
             if (foundUser && foundAsMember) userLevel = Object.assign(foundUser, foundAsMember)
-            else userLevel = { missing: true, debug: { member: guildMembers.find(x => x.id == userInfo.id)?.id || "-", user: foundUser?.id || "-", info: userInfo?.id || "-" } }
+            else userLevel = { missing: true }
         }
 
         userLevel.banner = userInfo.banner ? `https://cdn.discordapp.com/banners/${userInfo.id}/${userInfo.banner}.${userInfo.banner.startsWith("a_") ? "gif" : "png"}?size=600` : null
@@ -1402,74 +1403,89 @@ app.get('/api/rankStyle', rankStyleRoute)
 app.post('/api/rankStyle', rankStyleRoute)
 
 app.post("/api/editXP", async function(req, res) {
-    if (typeof req.body != "object") return res.apiError("Invalid  data!");
+    if (typeof req.body != "object") return res.apiError("Los datos enviados no son válidos.");
 
     let guildID = req.body.guildID
-    if (!guildID) return res.apiError("No guild ID!");
+    if (!guildID) return res.apiError("Falta indicar el servidor.");
 
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     let foundGuild = guilds.find(x => x.id == guildID)
-    if (!foundGuild) return res.apiError("Not in server!")
+    if (!foundGuild) return res.apiError("No estás en este servidor.", "noPerms")
 
     let canManage = canManageServer(foundGuild)
-    if (!canManage) return res.apiError("Manage server permission required!")
+    if (!canManage) return res.apiError("Necesitas el permiso de gestionar el servidor.", "noPerms")
 
-    let newXP = Math.round(req.body.xp)
-    if (!newXP && newXP !== 0) return res.apiError("Invalid XP amount!")
+    let newXP = Math.round(toNumber(req.body.xp))
+    if (!newXP && newXP !== 0) return res.apiError("La cantidad de XP no es válida.")
     newXP = tools.clamp(newXP, 0, (1e16 - 1))
 
-    let foundXP = await client.db.fetch(guildID, [`users.${req.body.user}`])
-    if (!foundXP?.users || !foundXP.users[req.body.user]) return res.apiError("This user isn't ranked!")
+    const userID = req.body.user
+    if (!isDiscordID(userID)) return res.apiError("Esta persona no está en la clasificación.")
+    let foundXP = await client.db.fetch(guildID, [`users.${userID}`])
+    if (!foundXP?.users?.[userID]) return res.apiError("Esta persona no está en la clasificación.")
 
-    client.db.update(guildID, { $set: { [`users.${req.body.user}.xp`]: newXP } }).exec().then(() => res.end("cool and good"))
-    .catch(() => res.apiError("Unknown error!"));
+    client.db.update(guildID, { $set: { [`users.${userID}.xp`]: newXP } }).exec().then(() => {
+        lbCache.invalidate(guildID)
+        res.end("cool and good")
+    })
+    .catch(() => res.apiError("No se pudo guardar el cambio. Inténtalo de nuevo."));
 })
 
 app.post("/api/leaderboardHide", async function(req, res) {
-    if (typeof req.body != "object") return res.apiError("Invalid  data!");
+    if (typeof req.body != "object") return res.apiError("Los datos enviados no son válidos.");
 
     let guildID = req.body.guildID
-    if (!guildID) return res.apiError("No guild ID!");
+    if (!guildID) return res.apiError("Falta indicar el servidor.");
 
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     let foundGuild = guilds.find(x => x.id == guildID)
-    if (!foundGuild) return res.apiError("Not in server!")
+    if (!foundGuild) return res.apiError("No estás en este servidor.", "noPerms")
 
     let canManage = canManageServer(foundGuild)
-    if (!canManage) return res.apiError("Manage server permission required!")
+    if (!canManage) return res.apiError("Necesitas el permiso de gestionar el servidor.", "noPerms")
 
     let setHide = notFalse(req.body.hide)
 
-    let foundXP = await client.db.fetch(guildID, [`users.${req.body.user}`])
-    if (!foundXP?.users || !foundXP.users[req.body.user]) return res.apiError("This user isn't ranked!")
+    const userID = req.body.user
+    if (!isDiscordID(userID)) return res.apiError("Esta persona no está en la clasificación.")
+    let foundXP = await client.db.fetch(guildID, [`users.${userID}`])
+    if (!foundXP?.users?.[userID]) return res.apiError("Esta persona no está en la clasificación.")
 
-    client.db.update(guildID, { $set: { [`users.${req.body.user}.hidden`]: setHide } }).exec().then(() => res.end("cool and good"))
-    .catch(() => res.apiError("Unknown error!"));
+    client.db.update(guildID, { $set: { [`users.${userID}.hidden`]: setHide } }).exec().then(() => {
+        lbCache.invalidate(guildID)
+        res.end("cool and good")
+    })
+    .catch(() => res.apiError("No se pudo guardar el cambio. Inténtalo de nuevo."));
 })
 
 app.get("/api/xp/:id", cors(), async function(req, res) {
     let guildID = req.params.id
-    let data = await client.db.fetch(guildID)
-    if (!data) return res.apiError("Invalid server!");
 
     let [user, guilds] = await getDiscordInfo(req)
-    if (!user || !guilds) return res.apiError("Not logged in!")
+    if (!user || !guilds) return res.apiError("Inicia sesión con Discord para continuar.", "login")
 
     let force = tools.isDev(user)
 
     let foundGuild = guilds.find(x => x.id == guildID)
-    if (!foundGuild && !force) return res.apiError("Not in server!")
+    if (!foundGuild && !force) return res.apiError("No estás en este servidor.", "noPerms")
 
     let canManage = canManageServer(foundGuild)
-    if (!canManage && !force) return res.apiError("Manage server permission required!")
+    if (!canManage && !force) return res.apiError("Necesitas el permiso de gestionar el servidor.", "noPerms")
 
-    let xpList = tools.xpObjToArray(data.users || []).sort((a, b) => b.xp - a.xp)
-    
-    let format = (req.query.format || "").toLowerCase()
+    const data = await client.db.fetch(guildID, ['settings', 'users'])
+    if (!data) return res.apiError("Este servidor no existe o no tiene datos.")
+    const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : ''
+    const extension = ['txt', 'csv'].includes(format) ? format : 'json'
+    res.attachment('niveles.' + extension)
+    if (format === 'everything') return res.json({ settings: data.settings, users: data.users })
+    const xpList = Object.entries(data.users || {})
+        .filter(([, user]) => user?.xp != null && Number.isFinite(Number(user.xp)))
+        .map(([id, user]) => ({ id, xp: Number(user.xp) }))
+        .sort((a, b) => b.xp - a.xp)
 
     switch (format) {
 
@@ -1480,11 +1496,8 @@ app.get("/api/xp/:id", cors(), async function(req, res) {
             let header = "ID,Total XP\n"
             return res.send(header + xpList.map(x => `${x.id},${x.xp}`).join("\n"))
         
-        case "everything": // full data
-            return res.send({ settings: data.settings, users: data.users })
-            
         default: // xp json
-            return res.send(`[\n${xpList.map(x => `\t{ "id": "${x.id}", "xp": ${x.xp} },`).join("\n").slice(0, -1)}\n]`)
+            return res.json(xpList)
     }
 })
 
@@ -1515,7 +1528,7 @@ function storeAuthToken(res, tokens, next) {
     // id de sesión aleatorio criptográfico (antes se armaba con Math.random + la hora)
     let randomID = require("crypto").randomBytes(32).toString("hex")
     let expiration = Date.now() + (1000 * tokens.expires_in) // when the token expires (one week)
-    authDB.delete({ expires: { $lt: Date.now() } }).then(() => {}) // clear expired tokens
+    authDB.delete({ expires: { $lt: Date.now() } }).catch(e => console.warn('Error al limpiar sesiones', e.name)) // clear expired tokens
     authDB.create({ _id: randomID, access_token: tokens.access_token, refresh_token: tokens.refresh_token, expires: expiration }).then((data) => {
         // Evita que una cookie host-only antigua de niveles.tscommunity.es
         // prevalezca sobre la cookie compartida al volver desde drops.
@@ -1546,12 +1559,13 @@ Everything's in place, so now we can make requests using the token!
 But first we need a way to check if the client's token matches up with the one on our server
 Also, "token" no longer sounds like a word to me */
 let tokenCache = {} // cache tokens to speed things up a little
+let closedSessions = {} // sesiones cerradas: una lectura de la base de datos en curso no debe reactivarlas
 async function getDiscordToken(token) {
-    if (!token) return null
+    if (!token || closedSessions[token]) return null
     let foundCache = tokenCache[token] // check the cache for the token stuff
     if (foundCache && foundCache.expires > Date.now()) return foundCache // if it exists, send that instead of checking the database
     return await authDB.fetch(token).then(data => { // otherwise, check the database
-        if (data && data.access_token && data.expires > Date.now()) { // if a token was found, cache and return it
+        if (data && data.access_token && data.expires > Date.now() && !closedSessions[token]) { // if a token was found, cache and return it
             tokenCache[token] = data
             return data
         }
@@ -1566,10 +1580,11 @@ const discordUserCache = require('./classes/AsyncCache')({ ttl: 60000 })
 let discordPending = {} // sesión -> consulta a Discord en curso
 
 // Limpieza: ninguna de las dos cachés se vaciaba nunca y crecían sin parar.
-setInterval(() => {
+const cleanup = setInterval(() => {
     const now = Date.now()
     for (const k of Object.keys(discordCache)) if (discordCache[k].expires < now) delete discordCache[k]
     for (const k of Object.keys(tokenCache)) if (tokenCache[k].expires < now) delete tokenCache[k]
+    for (const k of Object.keys(closedSessions)) if (closedSessions[k].expires < now) delete closedSessions[k]
 }, 60 * 1000).unref()
 
 async function getDiscordInfo(req, userOnly, singleGuildLookup = false) {
@@ -1642,6 +1657,7 @@ async function endSession(req, res) {
     if (!sessionID || !token) return
 
     // La sesión deja de valer también en el servidor, no solo en el navegador.
+    closedSessions[sessionID] = { expires: token.expires }
     delete tokenCache[sessionID]
     delete discordCache[token.access_token]
     discordUserCache.delete(token.access_token)
@@ -1674,7 +1690,7 @@ app.get("/api", function(req, res) { res.send("ඞ") })
 // acepta tanto en el subdominio de drops como en la web principal (si un
 // enlace corto acaba aquí, igualmente se reclama en vez de dar 404). Va al
 // final para no pisar ninguna ruta fija (/rank, /logout…).
-app.get("/:code([A-Za-z0-9]{6,12})", function(req, res, next) {
+app.get("/:code([A-Za-z0-9]{6,12})", dropPrivacy, function(req, res, next) {
     // Rutas fijas que pueden no existir según config (support/changelog) no
     // son códigos de drop aunque tengan la misma longitud.
     if (/^(support|changelog|servers|logout|discord|auth|easteregg|api)$/i.test(req.params.code)) return next()
@@ -1684,19 +1700,27 @@ app.get("/:code([A-Za-z0-9]{6,12})", function(req, res, next) {
 
 app.get("*", function(req, res) { res.status(404); sendPage(res, "404", "/404") })
 
-app.use(function (err, req, res, next) {
-    if (err && err.message == "Response timeout") res.status(500).send({ apiError: true, internalError: true, message: 'Internal server error! (Timed out)'})
-    else {
-        console.warn(err)
-        res.status(500).send({ apiError: true, internalError: true, message: `Internal server error! (${err.message})`})
-    }
-})
+app.use(webError)
 
-process.on('uncaughtException', (e) => { console.warn(e) });
-process.on('unhandledRejection', (e, p) => { console.warn(e) });
-
-// Solo en local: nginx es el único que debe poder hablar con el bot.
-// (Si el bot corre en Docker, quita "127.0.0.1" y cierra el puerto en el firewall.)
-app.listen(auth.serverPort, "127.0.0.1", () => setTimeout(refreshHomeTop, 16000) && console.log(`Web server online at http://127.0.0.1:${auth.serverPort} (${+process.uptime().toFixed(2)} secs)`));
-
+app.locals.stopCleanup = () => clearInterval(cleanup)
+return app
 }
+
+module.exports = function startWebServer(client) {
+    const Model = require('./classes/DatabaseModel.js')
+    const schema = new mongoose.Schema({
+        _id: String, access_token: String, refresh_token: String, expires: Number
+    }, { collection: 'auth' })
+    const app = createWebApp(client, {
+        authDB: new Model('auth', schema),
+        rest: new REST({ version: '9' }).setToken(process.env.DISCORD_TOKEN)
+    })
+    // Solo nginx debe poder conectar con el bot.
+    const server = app.listen(auth.serverPort, '127.0.0.1', () => {
+        console.log(`Web server online at http://127.0.0.1:${auth.serverPort} (${+process.uptime().toFixed(2)} secs)`)
+    })
+    server.once('close', app.locals.stopCleanup)
+    return server
+}
+
+module.exports.createWebApp = createWebApp

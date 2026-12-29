@@ -45,6 +45,10 @@ function registerPublicResources(app, dependencies) {
         }
     }
 
+    app.get('/api/home-top', handle(async (req, res) => {
+        res.json(await data.homeTop())
+    }))
+
     app.get('/llms.txt', handle(async (req, res) => {
         validateQuery(req.query, [])
         res.set('Cache-Control', 'public, max-age=3600').type('text/plain').send(index)
@@ -86,6 +90,7 @@ function registerPublicResources(app, dependencies) {
         if (res.statusCode === 405) res.set('Allow', 'GET, HEAD')
         res.json({ error: { code: 'not_found', message: 'Recurso público no disponible. Consulta /llms.txt.' } })
     })
+    return data
 }
 
 module.exports = { registerPublicResources }
