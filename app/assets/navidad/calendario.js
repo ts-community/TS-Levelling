@@ -2,12 +2,22 @@
 const dialog = document.querySelector('dialog')
 const info = document.getElementById('info')
 let busy = false
-let started = Date.now()
+let leaving = false
+// El reloj monótono evita saltos hacia atrás, pero puede pararse al suspender el equipo:
+// se usa el que más haya avanzado.
+const wallStart = Date.now()
+const monoStart = performance.now()
+const monoNow = () => Math.max(performance.now() - monoStart, Date.now() - wallStart)
+let started = monoNow()
+let nextAutoRefreshAt = 0
+let tickTimer = null
+let feedbackTimer = null
 
 let revealTimer
 let frame
 let pickerFrame
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
 function cleanUp() {
     clearTimeout(revealTimer)
@@ -17,7 +27,7 @@ function cleanUp() {
 }
 
 function confetti() {
-    if (reduced()) return
+    if (reduced() || document.hidden) return
     const layer = document.createElement('canvas')
     const ctx = layer.getContext('2d')
     if (!ctx) return
@@ -62,7 +72,7 @@ function confetti() {
     function draw(now) {
         start ??= now
         const elapsed = (now - start) / 1000
-        if (!layer.isConnected || reduced()) return layer.remove()
+        if (!layer.isConnected || reduced() || document.hidden) return layer.remove()
         let pending = false
         ctx.clearRect(0, 0, w, h)
         for (const p of bits) {
@@ -98,6 +108,7 @@ function celebrate(replay = false) {
     dialog.scrollTop = 0
     const finish = (burst = true) => {
         clearTimeout(revealTimer)
+        const focusWasInStage = stage && stage.contains(document.activeElement)
         const transition = stage && !stage.hidden && !reduced() && info.animate
         // Crossfade the two views in place, easing the change in dialog height.
         const height = info.offsetHeight
@@ -115,6 +126,9 @@ function celebrate(replay = false) {
                 stage.classList.remove('leaving')
             }, 470)
         }
+        if (focusWasInStage) {
+            ;(receipt.querySelector('[data-back]') || dialog.querySelector('.close'))?.focus()
+        }
         if (burst) confetti()
     }
     if (!stage || (reduced() && !replay)) return finish()
@@ -126,17 +140,23 @@ function celebrate(replay = false) {
     revealTimer = setTimeout(finish, 8050)
 }
 
-
 function detail(id, animate = false) {
+    const template = document.getElementById(id)
+    if (!template) return
+    const wasOpen = dialog.open
     cleanUp()
     dialog.dataset.day = id.startsWith('day-') ? id.slice(4) : ''
-    info.replaceChildren(document.getElementById(id).content.cloneNode(true))
+    dialog.dataset.view = id === 'help' ? 'help' : ''
+    info.replaceChildren(template.content.cloneNode(true))
     if (!dialog.open) dialog.showModal()
     dialog.scrollTop = 0
     if (info.querySelector('.receipt')) {
         const replay = info.querySelector('[data-replay]')
         if (replay) replay.onclick = () => celebrate(true)
         if (animate) celebrate()
+    }
+    if (wasOpen && (!document.activeElement || !dialog.contains(document.activeElement))) {
+        ;(info.querySelector('.cta:not([hidden]), button:not([hidden])') || dialog.querySelector('.close'))?.focus()
     }
 }
 document.getElementById('rules').onclick = () => detail('help')
@@ -148,6 +168,10 @@ dialog.addEventListener('click', event => {
 })
 dialog.addEventListener('close', () => {
     if (dialog.open) return
+    const closedDay = dialog.dataset.day
+    const closedView = dialog.dataset.view
+    dialog.dataset.day = ''
+    dialog.dataset.view = ''
     cleanUp()
     info.replaceChildren()
     const url = new URL(location.href)
@@ -155,21 +179,64 @@ dialog.addEventListener('close', () => {
         url.searchParams.delete('dia')
         history.replaceState(null, '', url)
     }
+    queueMicrotask(() => {
+        if (!document.activeElement || document.activeElement === document.body || !document.contains(document.activeElement)) {
+            const fallback = closedView === 'help'
+                ? document.getElementById('rules')
+                : closedDay ? document.querySelector(`.tile[data-day="${CSS.escape(closedDay)}"] .open-day`) : null
+            fallback?.focus()
+        }
+    })
 })
 const previous = new URLSearchParams(location.search).get('dia')
 if (previous && /^[0-9]+$/.test(previous) && document.getElementById('day-' + previous)) detail('day-' + previous)
 
+function stopTick() {
+    if (tickTimer !== null) {
+        clearInterval(tickTimer)
+        tickTimer = null
+    }
+}
+
+function startTick() {
+    if (tickTimer === null && !document.hidden && document.querySelector('time')) {
+        tickTimer = setInterval(tick, 1000)
+    }
+}
+
+function remainingMs() {
+    const timer = document.querySelector('time')
+    if (!timer) return null
+    const to = Number(timer.dataset.to)
+    const serverNow = Number(document.body.dataset.now)
+    if (!Number.isFinite(to) || !Number.isFinite(serverNow)) return null
+    return to - serverNow - Math.max(0, monoNow() - started)
+}
+
 function tick() {
     const timer = document.querySelector('time')
-    if (!timer) return
-    const diff = Number(timer.dataset.to) - Number(document.body.dataset.now) - (Date.now() - started)
-    if (diff <= 0) { if (!busy) update(); return }
+    if (!timer) { stopTick(); return }
+    const diff = remainingMs()
+    if (diff === null) { stopTick(); return }
+    if (diff <= 0) {
+        timer.textContent = '00:00:00'
+        if (!document.hidden && !busy && !isOffline() && monoNow() >= nextAutoRefreshAt) {
+            nextAutoRefreshAt = monoNow() + 15000
+            update()
+        }
+        return
+    }
     const seconds = Math.ceil(diff / 1000)
     const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-    timer.textContent = parts.map(n => String(n).padStart(2, '0')).join(':')
+    const nextText = parts.map(n => String(n).padStart(2, '0')).join(':')
+    if (timer.textContent !== nextText) timer.textContent = nextText
 }
+
 info.addEventListener('change', event => {
-    if (event.target.name === 'objective') info.querySelector('[data-mode=comodin]').disabled = false
+    if (event.target.name === 'objective') {
+        const btn = info.querySelector('[data-mode=comodin]')
+        if (btn && !busy) btn.disabled = false
+    }
 })
 // Keep <details> open while folding. A single eased timeline drives both
 // the panel height and the dialog scroll, including a mid-animation reversal.
@@ -217,10 +284,12 @@ function playJoker() {
     if (!target) return
     target.scrollIntoView({ block: 'nearest' })
     if (reduced()) return
+    const icon = info.querySelector('.joker-icon')
+    if (!icon) return
     const seal = document.createElement('i')
     seal.className = 'play-joker'
     seal.setAttribute('aria-hidden', 'true')
-    seal.append(info.querySelector('.joker-icon').cloneNode(true))
+    seal.append(icon.cloneNode(true))
     const meter = target.querySelector('.meter')
     seal.style.top = (meter.offsetTop + meter.offsetHeight / 2) + 'px'
     target.append(seal)
@@ -242,70 +311,126 @@ async function submit(mode, day) {
         },
         body: JSON.stringify({ day, task }),
     })
-    return (await response.json()).result
+    if (response.status === 429) return 'ratelimit'
+    const data = await response.json().catch(() => null)
+    if (!data || typeof data.result !== 'string') throw Error('submit')
+    return data.result
 }
 
-async function refresh(openId, celebrate) {
+async function refresh(openId, shouldCelebrate) {
     const response = await fetch('/calendario-navideno', { cache: 'no-store' })
+    if (response.status === 429) {
+        const err = Error('ratelimit')
+        err.code = 'ratelimit'
+        throw err
+    }
     if (!response.ok) throw Error('calendar')
     const page = new DOMParser().parseFromString(await response.text(), 'text/html')
     if (!page.querySelector('template#day-14')) throw Error('calendar')
+    const activeDayTile = !dialog.open && document.activeElement?.closest?.('.tile')?.dataset?.day
+    const activeDirect = !dialog.open && document.activeElement?.classList?.contains('direct')
     const csrf = 'meta[name="csrf-token"]'
     document.querySelector(csrf).content = page.querySelector(csrf).content
     document.getElementById('account').replaceWith(page.getElementById('account'))
     document.querySelector('main').replaceWith(page.querySelector('main'))
     for (const template of page.querySelectorAll('template')) document.getElementById(template.id).replaceWith(template)
     document.body.dataset.now = page.body.dataset.now
-    started = Date.now()
+    started = monoNow()
+    const diffAfter = remainingMs()
+    nextAutoRefreshAt = diffAfter !== null && diffAfter <= 0 ? started + 15000 : 0
     tick()
-    if (openId) detail('day-' + openId, celebrate)
-    else if (dialog.open && dialog.dataset.day && !info.querySelector('.celebrate,.surprise:not([hidden])')) detail('day-' + dialog.dataset.day, celebrate)
+    startTick()
+    if (openId) detail('day-' + openId, shouldCelebrate)
+    else if (dialog.open && dialog.dataset.day && !info.querySelector('.celebrate,.surprise:not([hidden])')) detail('day-' + dialog.dataset.day, shouldCelebrate)
+    else if (activeDayTile) {
+        const nextTile = document.querySelector(`.tile[data-day="${CSS.escape(activeDayTile)}"]`)
+        ;(activeDirect && nextTile?.querySelector('.direct') || nextTile?.querySelector('.open-day'))?.focus()
+    }
 }
 
 function notice(text) {
     const target = document.querySelector('#profile')?.getClientRects().length ? document.querySelector('#profile .notice') :
          info.querySelector('.notice') || document.getElementById('feedback')
+    if (!target) return
+    clearTimeout(feedbackTimer)
     target.textContent = text
-    if (target.id === 'feedback' && text) setTimeout(() => { target.textContent = '' }, 6000)
+    if (target.id === 'feedback' && text) feedbackTimer = setTimeout(() => { target.textContent = '' }, 6000)
 }
 
 async function update(button) {
-    if (busy) return
+    if (busy || leaving) return
+    if (!button && (document.hidden || isOffline())) return
+    if (button && isOffline()) {
+        notice('Sin conexión a internet. Comprueba tu red e inténtalo de nuevo.')
+        return
+    }
     busy = true
     const { mode, id } = button?.dataset || {}
     const label = button?.textContent
+    const hadFocus = Boolean(button && document.activeElement === button)
+    const peerButtons = []
     if (button) {
         notice('')
+        for (const el of document.querySelectorAll('button[data-mode]:not(:disabled)')) {
+            if (el !== button) peerButtons.push(el)
+            el.disabled = true
+        }
         button.disabled = true
         button.textContent = button.classList.contains('direct') ? '…' : mode === 'reclamar' ? 'Entregando…' : 'Comprobando…'
     }
+    let submittedResult = null
     try {
         const result = mode && mode !== 'actualizar' ? await submit(mode, Number(id)) : 'updated'
+        submittedResult = result
         if (mode === 'logout' && result === 'logout') {
+            leaving = true
             location.replace('/calendario-navideno')
             return
         }
-        if (['updated','paid','already','pending','closed','login','mission','csrf','unavailable'].includes(result)) {
+        if (result === 'ratelimit') {
+            notice('Demasiados intentos seguidos. Espera un minuto e inténtalo de nuevo.')
+        } else if (['updated','paid','already','pending','closed','login','mission','csrf','unavailable'].includes(result)) {
             const direct = button?.classList.contains('direct')
             await refresh(direct ? id : undefined, result === 'paid')
             if (mode === 'comodin' && result === 'updated' && dialog.open && dialog.dataset.day === id) playJoker()
             if (result === 'csrf') notice('Sesión actualizada. Inténtalo de nuevo.')
-            if (result === 'unavailable') notice(mode === 'comodin' ? 'El objetivo o el comodín ya no están disponibles.' : 'Este regalo no está disponible ahora.')
+            else if (result === 'unavailable') notice(mode === 'comodin' ? 'El objetivo o el comodín ya no están disponibles.' : 'Este regalo no está disponible ahora.')
+            else if (result === 'login') notice('Tu sesión ha caducado. Entra con Discord para continuar.')
+            else if (result === 'pending') notice('La entrega está en revisión para evitar duplicados.')
+            else if (result === 'closed' && mode) notice('Esta casilla o el calendario ya han cerrado.')
+            else if (result === 'mission' && mode === 'reclamar') notice('Completa la misión antes de reclamar el regalo.')
+            else if (result === 'already' && mode === 'reclamar') notice('Ya habías reclamado este regalo.')
         } else {
             notice(result === 'member' ? 'Debes ser miembro de TS Community Brawl.' : 'Entrega no disponible. Vuelve a intentarlo en unos minutos.')
         }
-    } catch {
-        notice('No se pudo actualizar. Comprueba el estado antes de volver a reclamar.')
+    } catch (err) {
+        if (err?.code === 'ratelimit') {
+            notice('Demasiados intentos seguidos. Espera un minuto e inténtalo de nuevo.')
+        } else if (submittedResult === 'paid') {
+            notice('¡Regalo entregado! Recarga la página para ver el recibo actualizado.')
+        } else if (isOffline()) {
+            if (button) notice('Sin conexión a internet. Comprueba tu red e inténtalo de nuevo.')
+        } else if (button) {
+            notice('No se pudo actualizar. Comprueba el estado antes de volver a reclamar.')
+        }
         const timer = document.querySelector('time')
         if (timer && !button) {
             timer.textContent = 'Actualizando…'
-            started = Date.now() - (Number(timer.dataset.to) - Number(document.body.dataset.now)) + 30000
+            nextAutoRefreshAt = monoNow() + 30000
         }
     } finally {
-        busy = false
-        if (button) {
-            button.textContent = label
-            button.disabled = false
+        if (!leaving) {
+            busy = false
+            for (const el of peerButtons) {
+                if (el.isConnected) el.disabled = false
+            }
+            if (button) {
+                button.textContent = label
+                button.disabled = false
+                if (hadFocus && button.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+                    button.focus()
+                }
+            }
         }
     }
 }
@@ -313,10 +438,32 @@ document.addEventListener('click', event => {
     const button = event.target.closest('button[data-mode]')
     if (button) return update(button)
     const tile = event.target.closest('.tile')
-    if (tile && !busy) detail('day-' + tile.dataset.day)
+    if (tile && !busy && !leaving) detail('day-' + tile.dataset.day)
 })
 document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) update()
+    if (document.hidden) {
+        // La entrega sigue su curso: cancelarla dejaría el recibo oculto al volver.
+        stopTick()
+        return
+    }
+    tick()
+    startTick()
+    const diff = remainingMs()
+    if (!isOffline() && ((diff !== null && diff <= 0) || (document.querySelector('time') && monoNow() - started >= 15000))) {
+        nextAutoRefreshAt = monoNow() + 15000
+        update()
+    }
+})
+window.addEventListener('online', () => {
+    if (document.hidden) return
+    const diff = remainingMs()
+    if (diff !== null && diff <= 0) {
+        nextAutoRefreshAt = monoNow() + 15000
+        update()
+    } else {
+        tick()
+        startTick()
+    }
 })
 tick()
-setInterval(tick, 1000)
+startTick()

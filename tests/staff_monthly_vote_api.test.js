@@ -38,3 +38,36 @@ test("la API interna informa errores de respuesta y configuración", async () =>
         /Falta INTERNAL_API_KEY/,
     )
 })
+
+test("sin clave HTTP espera la confirmación de TS-API en la base de Niveles y la reutiliza al reintentar", async t => {
+    const old = process.env.INTERNAL_API_KEY
+    delete process.env.INTERNAL_API_KEY
+    t.after(() => {
+        if (old === undefined) delete process.env.INTERNAL_API_KEY
+        else process.env.INTERNAL_API_KEY = old
+    })
+    let job
+    let writes = 0
+    const jobs = {
+        findOne: async query => {
+            if (query.requestId) {
+                assert.equal(query.requestId, job.requestId)
+                assert.equal(query.pending, false)
+                job = { ...job, pending: false, result: { status: "open", period: job.period } }
+            }
+            return job
+        },
+        replaceOne: async (filter, data) => {
+            assert.equal(filter._id, Drops.MAIN_GUILD_ID + ":open")
+            writes++
+            job = data
+        },
+    }
+    const db = { collection: name => { assert.equal(name, "staff_vote_jobs"); return jobs } }
+    const api = StaffMonthlyVoteApi.forClient({ db: { model: { db: { db } } } })
+    const payload = { period: "2026-12" }
+    assert.equal((await api.openMonthlyVote(payload)).status, "open")
+    assert.equal((await api.openMonthlyVote(payload)).status, "open")
+    assert.equal(writes, 1)
+    assert.equal(job.body, payload)
+})

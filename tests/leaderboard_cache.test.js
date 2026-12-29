@@ -75,3 +75,32 @@ test('directory shard failures are retryable and are not cached', async () => {
     assert.deepEqual(await directory('a'), { members: [], roles: [] })
     assert.equal(calls, 2)
 })
+
+test('Una escritura invalida la portada y las lecturas que seguían en curso', async () => {
+    let now = 0
+    const reads = [], loaded = []
+    const cache = createCache({
+        ttl: 30, now: () => now,
+        load: () => new Promise(resolve => reads.push(resolve)),
+        onLoad: (_, data) => loaded.push(data)
+    })
+    const initial = cache.get('guild')
+    await Promise.resolve()
+    reads.shift()('public')
+    await initial
+    assert.equal(cache.current('guild'), 'public')
+    now = 30
+    assert.equal(cache.current('guild'), undefined)
+    const previous = cache.get('guild', { fresh: true })
+    await Promise.resolve()
+    cache.invalidate('guild')
+    assert.equal(cache.peek('guild'), undefined)
+    const updated = cache.get('guild', { fresh: true })
+    await Promise.resolve()
+    reads[1]('private')
+    await updated
+    reads[0]('obsolete')
+    assert.equal(await previous, 'private')
+    assert.equal(cache.current('guild'), 'private')
+    assert.deepEqual(loaded, ['public', 'private'])
+})

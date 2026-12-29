@@ -28,10 +28,12 @@ module.exports = function createPublicDirectory(client) {
                 // cada carga (~500 ms). Se recuerda 10 min que no están para no preguntar otra vez.
                 const gone = cl.__goneMembers || (cl.__goneMembers = new Map())
                 const now = Date.now()
-                let missing = xd.members.filter(id => !guild.members.cache.has(id) && !((gone.get(id) || 0) > now))
+                let missing = xd.members.filter(id => !guild.members.cache.has(id) && !((gone.get(guild.id + ":" + id) || 0) > now))
                 if (missing.length) {
-                    await guild.members.fetch({ user: missing, time: 4000 }).catch(() => null)
-                    missing.forEach(id => { if (!guild.members.cache.has(id)) gone.set(id, now + 10 * 60 * 1000) })
+                    // Si Discord falla no se sabe quién falta: se reintenta pronto en vez de ocultarlos 10 min.
+                    const answered = await guild.members.fetch({ user: missing, time: 4000 }).then(() => true, () => false)
+                    const until = now + (answered ? 10 * 60 : 30) * 1000
+                    missing.forEach(id => { if (!guild.members.cache.has(id)) gone.set(guild.id + ":" + id, until) })
                 }
                 let members = await Promise.resolve(xd.members.map(id => guild.members.cache.get(id)).filter(Boolean)).then(list => list.map(x => ({
                     id: x.user.id,

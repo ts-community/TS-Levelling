@@ -7,7 +7,7 @@
 //  - loginButton: conserva también la query (?sort=...) al volver del login.
 
 function Fetch(url, settings = {}) {
-    return fetch(url, { credentials: "same-origin" }).then(async r => {
+    return fetch(url, { credentials: "same-origin", signal: AbortSignal.timeout(25000) }).then(async r => {
         let body
         try {
             body = (settings.text && r.ok) ? await r.text() : await r.json()
@@ -49,10 +49,11 @@ function timeStr(ms, decimals = 0, noS, shortTime) {
 
 function addUhOh() {
     $('body').append(`<div id="uhoh" class="centerflex" role="alert" style="display: none; flex-direction: column;">
-    <h2 id="errorheader">Error :(</h2>
+    <h2 id="errorheader">No se pudo cargar la página</h2>
     <p id="errorfooter"></p>
     <p id="errorhelp">Si el problema continúa, avisa al staff del servidor.</p>
-    <button id="loginbutton" onclick="loginButton()">Iniciar sesión</button>
+    <button id="loginbutton" type="button" onclick="loginButton()">Iniciar sesión con Discord</button>
+    <a class="errorHome" href="/">Volver al inicio</a>
     </div>`)
 }
 

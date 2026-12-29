@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="/css/polaris.css?v=11" type="text/css" rel="stylesheet">
-    <link href="/css/theme.css?v=45" type="text/css" rel="stylesheet">
+    <link href="/css/theme.css?v=51" type="text/css" rel="stylesheet">
     <link rel="icon" href="/assets/favicon.ico" sizes="32x32">
     <link rel="icon" href="/assets/favicon-48.png" type="image/png" sizes="48x48">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
@@ -16,6 +16,20 @@
     <meta name="theme-color" content="#00ff80">
     <meta name="twitter:card" content="summary">
     <meta name="robots" content="noindex">
+    <style>
+        #unsavedWarning { height: auto; transform: translateY(calc(100% + 12px)); }
+        #unsavedWarning .unsavedBox { width: min(420px, calc(100% - 24px)); box-sizing: border-box; }
+        #unsavedWarning #saveChanges { width: auto; height: auto; flex-shrink: 0; }
+        #saveChanges:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+        #unsavedWarning:has(#saveChanges:disabled) #saveStatus::before {
+            background: var(--c-accent); color: var(--c-accent); box-shadow: none; animation: none;
+        }
+        #saveChanges:disabled { cursor: default; opacity: .75; }
+        @media (prefers-reduced-motion: reduce) {
+            #unsavedWarning { transition: none; }
+            #unsavedWarning .unsavedBox p::before { animation: none !important; }
+        }
+    </style>
 </head>
 <body>
 
@@ -23,14 +37,14 @@
 
     <div class="topbar">
         <div class="topbarLeft">
-            <button id="sidebarToggle" class="hamburgerBtn" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-            </button>
             <a class="topbarBrand" href="/">
                 <img src="/assets/server-icon-128.webp" alt="">
                 <span>TS Community <span class="brandAccent">Brawl</span></span>
             </a>
         </div>
+        <button id="sidebarToggle" class="hamburgerBtn" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
     </div>
     <div class="sidebarBackdrop" id="sidebarBackdrop"></div>
 
@@ -100,7 +114,7 @@
             <div class="sidebarWeb"><a class="category memberLink webLink" href="https://tscommunity.es" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><p>Web Principal</p><svg class="extIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></a></div>
         <div class="lbSidebarUser">
             <div class="userMenu" id="userMenu">
-                <button class="sidebarUserButton" id="userMenuButton" type="button">
+                <button class="sidebarUserButton" id="userMenuButton" type="button" aria-label="Menú de cuenta" aria-controls="userDropdown" aria-expanded="false">
                     <img id="userAvatar" src="" alt="">
                     <div class="sidebarUserInfo">
                         <span id="username"></span>
@@ -119,8 +133,8 @@
 
     <div id="unsavedWarning">
         <div class="unsavedBox">
-            <p>¿Todo listo?</p>
-            <button style="background-color: var(--emojigreen)" id="saveChanges">Guardar</button>
+            <p id="saveStatus" role="status" aria-atomic="true"></p>
+            <button style="background-color: var(--emojigreen)" id="saveChanges" type="button" disabled>Guardar</button>
         </div>
     </div>
 
@@ -145,7 +159,7 @@
             <h2>Activar XP</h2>
             <p class="details">Cuando está activado, los miembros podrán ganar XP. Esto es la base del bot.</p>
             <label class="slider" style="margin-top: 5px">
-                <input db="enabled" id="enableLevelUp" type="checkbox" saveName="db">
+                <input aria-label="Activar XP" db="enabled" id="enableLevelUp" type="checkbox" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -161,9 +175,9 @@
                     <div class="field">
                         <div class="centerflex spacedflex">
                             <p>Entre</p>
-                            <input updatecurve="true" id="num_min" style="width: 75px" type="number" min="0" max="5000" default="50" db="gain.min" saveName="db">
+                            <input updatecurve="true" id="num_min" aria-label="XP mínima por mensaje" style="width: 75px" type="number" min="0" max="5000" default="50" db="gain.min" saveName="db">
                             <p> y </p>
-                            <input updatecurve="true" id="num_max" style="width: 75px" type="number" min="0" max="5000" default="50" db="gain.max" saveName="db">
+                            <input updatecurve="true" id="num_max" aria-label="XP máxima por mensaje" style="width: 75px" type="number" min="0" max="5000" default="50" db="gain.max" saveName="db">
                         </div>
                     </div>
                 </div>
@@ -173,7 +187,7 @@
                     <p class="details">Los miembros deben esperar esta cantidad de segundos antes de poder volver a ganar XP</p>
                     <div class="field">
                         <div class="centerflex spacedflex">
-                            <input updatecurve="true" id="num_time" style="width: 100px" type="number" decimals="4" min="0" max="31536000" default="60" db="gain.time" saveName="db">
+                            <input updatecurve="true" id="num_time" aria-label="Tiempo de espera en segundos" style="width: 100px" type="number" decimals="4" min="0" max="31536000" default="60" db="gain.time" saveName="db">
                             <p>segundos</p>
                             <p id="cooldownunit" style="opacity: 70%; display: none"></p>
                         </div>
@@ -197,11 +211,11 @@
                     <p class="details">Función cúbica que determina cuánta XP se necesita para cada nivel</p>
                     <div class="field">
                         <div class="centerflex curvefield">
-                            <input updatecurve="true" id="num_curve3" style="width: 65px" type="number" min="0" max="100" decimals="10" default="0" db="curve.3" saveName="db">
+                            <input updatecurve="true" id="num_curve3" aria-label="Coeficiente cúbico" style="width: 65px" type="number" min="0" max="100" decimals="10" default="0" db="curve.3" saveName="db">
                             <p>x<sup>3</sup> &nbsp; &nbsp; + </p>
-                            <input updatecurve="true" id="num_curve2" style="width: 65px" type="number" min="0" max="10000" decimals="10" default="0" db="curve.2" saveName="db">
+                            <input updatecurve="true" id="num_curve2" aria-label="Coeficiente cuadrático" style="width: 65px" type="number" min="0" max="10000" decimals="10" default="0" db="curve.2" saveName="db">
                             <p>x<sup>2</sup> &nbsp; &nbsp; + </p>
-                            <input updatecurve="true" id="num_curve1" style="width: 65px" type="number" min="0" max="100000" decimals="10" default="0" db="curve.1" saveName="db">
+                            <input updatecurve="true" id="num_curve1" aria-label="Coeficiente lineal" style="width: 65px" type="number" min="0" max="100000" decimals="10" default="0" db="curve.1" saveName="db">
                             <p>x</p>
                         </div>
                     </div>
@@ -213,7 +227,7 @@
                     <p class="details">Redondea la XP necesaria a un número más agradable, ej. 791 XP -> 800 XP</p>
                     <div class="centerflex spacedflex">
                         <p>Redondear al más cercano a</p>
-                        <input updatecurve="true" id="num_round" style="width: 80px" type="number" min="1" max="1000" default="1" db="rounding" saveName="db">
+                        <input updatecurve="true" id="num_round" aria-label="Redondeo de XP" style="width: 80px" type="number" min="1" max="1000" default="1" db="rounding" saveName="db">
                     </div>
                 </div>
             </div>
@@ -248,7 +262,7 @@
                 <div style="width: 750px; max-width: 100%; box-sizing: border-box">
                     <h2>Ver preset</h2>
                     <p class="details">No se cambiará ningún ajuste hasta que pulses "aplicar"</p>
-                    <select id="curvePresets"></select>
+                    <select aria-label="Preset de curva" id="curvePresets"></select>
 
                     <p id="presetDesc" style="margin-bottom: 8px; font-style: italic;">Descripción de la curva</p>
                     <div class="curveInfo">
@@ -274,15 +288,15 @@
 
             <div style="margin-top:10px" class="centerflex spacedflex">
                 <p>Recompensa</p>
-                <select id="rewardRoleSelect"></select>
+                <select aria-label="Rol de recompensa" id="rewardRoleSelect"></select>
                 <p>en el nivel</p>
-                <input id="rewardLevel" type="number" style="width: 90px" min="1" max="1000">
+                <input id="rewardLevel" aria-label="Nivel de recompensa" type="number" style="width: 90px" min="1" max="1000">
             </div>
 
             <div class="centerflex spacedflex">
                 <p>Quitar este rol al obtener uno superior</p>
                 <label class="slider" style="margin-top: 5px">
-                    <input id="rewardKeep" type="checkbox" checked>
+                    <input aria-label="Quitar el rol al obtener uno superior" id="rewardKeep" type="checkbox" checked>
                     <span class="sliderspan"></span>
                 </label>
             </div>
@@ -290,7 +304,7 @@
             <div class="centerflex spacedflex excludeMode">
                 <p>Avanzado: Excluir este rol al sincronizar roles</p>
                 <label class="slider" style="margin-top: 5px">
-                    <input id="rewardExclude" type="checkbox">
+                    <input aria-label="Excluir el rol al sincronizar" id="rewardExclude" type="checkbox">
                     <span class="sliderspan"></span>
                 </label>
             </div>
@@ -310,7 +324,7 @@
                 <div class="sideoption">
                     <h2>Sincronización automática</h2>
                     <p class="details">Elige cuándo debe sincronizar el bot los roles de nivel automáticamente</p>
-                    <select db="rewardSyncing.sync" saveName="db">
+                    <select aria-label="Sincronización automática de roles" db="rewardSyncing.sync" saveName="db">
                         <option value="level">Al subir de nivel</option>
                         <option value="xp">Al ganar XP (más lento)</option>
                         <option value="never">Nunca</option>
@@ -322,7 +336,7 @@
                     <p class="details">Si los miembros deberían poder sincronizar sus roles manualmente cuando quieran</p>
 
                     <label class="slider" style="margin-top: 5px">
-                        <input type="checkbox" tabindex="0" db="rewardSyncing.noManual" invert="true" saveName="db">
+                        <input aria-label="Permitir sincronización manual" type="checkbox" tabindex="0" db="rewardSyncing.noManual" invert="true" saveName="db">
                         <span class="sliderspan"></span>
                     </label>
                 </div>
@@ -334,7 +348,7 @@
                     <p class="details">Muestra un mensaje de aviso en /rank si los roles de un miembro no están bien sincronizados</p>
 
                     <label class="slider" style="margin-top: 5px">
-                        <input type="checkbox" tabindex="0" db="rewardSyncing.noWarning" invert="true" saveName="db">
+                        <input aria-label="Mostrar aviso de sincronización" type="checkbox" tabindex="0" db="rewardSyncing.noWarning" invert="true" saveName="db">
                         <span class="sliderspan"></span>
                     </label>
                 </div>
@@ -344,7 +358,7 @@
                     <p class="details">Evita que ciertos roles se vuelvan a añadir o se quiten al sincronizar.</p>
 
                     <label class="slider" style="margin-top: 5px">
-                        <input type="checkbox" tabindex="0" id="excludeRewardToggle">
+                        <input aria-label="Permitir excluir roles" type="checkbox" tabindex="0" id="excludeRewardToggle">
                         <span class="sliderspan"></span>
                     </label>
                 </div>
@@ -361,7 +375,7 @@
             <h2>Activar mensaje</h2>
             <p class="details">Cuando está activado, se enviará un mensaje o MD cada vez que alguien suba de nivel.</p>
             <label class="slider" style="margin-top: 5px">
-                <input db="levelUp.enabled" type="checkbox" saveName="db" onchange="$('.ifmessageenabled').toggle($(this).prop('checked'))">
+                <input aria-label="Activar mensaje de subida de nivel" db="levelUp.enabled" type="checkbox" saveName="db" onchange="$('.ifmessageenabled').toggle($(this).prop('checked'))">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -372,7 +386,7 @@
             <div id="regularMessage">
                 <h1>Mensaje</h1>
                 <p>El mensaje a enviar al subir de nivel.</p>
-                <textarea class="lvlTextbox" id="lvlUpMessage" style="width: 800px; max-width: 100%; box-sizing: border-box" placeholder="(sin mensaje)" saveName="levelUp.message"></textarea>
+                <textarea class="lvlTextbox" id="lvlUpMessage" aria-label="Mensaje de subida de nivel" style="width: 800px; max-width: 100%; box-sizing: border-box" placeholder="(sin mensaje)" saveName="levelUp.message"></textarea>
             </div>
 
             <div id="embedMessage">
@@ -382,7 +396,7 @@
                 <p><b>Paso 2: </b> Abre el editor de datos JSON pulsando 'Editor de datos JSON' al final de la página</p>
                 <p><b>Paso 3: </b> Copia el texto y pégalo en el cuadro de abajo</p>
                 <p class="details" style="margin-bottom: 15px">*¡Todas las variables (ej. [[USERNAME]]) también funcionan en embeds!</p>
-                <textarea class="lvlTextbox codeArea" id="lvlUpEmbed" style="width: 800px; max-width: 100%; box-sizing: border-box" placeholder="(sin embed)" saveName="levelUp.message"></textarea>
+                <textarea class="lvlTextbox codeArea" id="lvlUpEmbed" aria-label="Mensaje enriquecido en JSON" style="width: 800px; max-width: 100%; box-sizing: border-box" placeholder="(sin embed)" saveName="levelUp.message"></textarea>
                 <p id="invalidLevelUpEmbed" class="red" style="display: none"><b>Aviso: </b>¡Datos JSON del embed no válidos! Este embed no funcionará.</p>
             </div>
 
@@ -392,7 +406,7 @@
                     <p class="details">¡Dale vida a tu mensaje con variables dinámicas!</p>
 
                     <div id="lvlUpMessageVariables" class="varList">
-                        <select>
+                        <select aria-label="Insertar variable: XP">
                             <option value="x" selected disabled>XP</option>
                             <option value="[[LEVEL]]">Nivel (ej. 10)</option>
                             <option value="[[OLD_LEVEL]]">Nivel anterior (ej. 9)</option>
@@ -401,7 +415,7 @@
                             <option value="[[NEXT_XP]]">XP para el siguiente nivel (ej. 1.000)</option>
                         </select>
 
-                        <select>
+                        <select aria-label="Insertar variable: Miembro">
                             <option value="x" selected disabled>Miembro</option>
                             <option value="[[@]]">@mención (ej. @Polaris)</option>
                             <option value="[[DISPLAYNAME]]">Nombre visible (ej. Polaris)</option>
@@ -411,7 +425,7 @@
                             <option value="[[AVATAR]]">URL del avatar</option>
                         </select>
 
-                        <select>
+                        <select aria-label="Insertar variable: Servidor">
                             <option value="x" selected disabled>Servidor</option>
                             <option value="[[SERVER]]">Nombre del servidor</option>
                             <option value="[[SERVER_ICON]]">URL del icono del servidor</option>
@@ -421,7 +435,7 @@
                             <option value="[[CHANNEL_ID]]">ID del canal</option>
                         </select>
 
-                        <select>
+                        <select aria-label="Insertar variable: Avanzado">
                             <option value="x" selected disabled>Avanzado</option>
                             <!-- <option value="[[DISCRIM]]">Account Discriminator (e.g. 6880)</option> -->
                             <option value="[[LEVEL]][[NTH]]">Ordinal (1º, 2º, 3º, etc)</option>
@@ -433,7 +447,7 @@
                             <option value="[[IFROLE | Solo aparece al obtener un rol. ¡Ahora tienes [[ROLE]] / [[ROLE_NAME]]! ]]">Condición de rol de recompensa</option>
                         </select>
 
-                        <select style="margin-top: 7px; display: none" id="roleVariables">
+                        <select aria-label="Insertar variable: Rol" style="margin-top: 7px; display: none" id="roleVariables">
                             <option value="x" selected disabled>Rol</option>
                             <option value="[[ROLE]]">Rol de recompensa (ej. @Legendario)</option>
                             <option value="[[ROLE_NAME]]">Nombre del rol de recompensa (ej. Legendario)</option>
@@ -449,7 +463,7 @@
                     <p class="exampleP details" id="exampleError" style="opacity: 100%; display: none; color: red">¡Error al enviar el ejemplo! ¿Tienes los MDs activados?</p>
                     <div style="display: flex" class="spacedflex">
                         <button id="sendExample" style="background-color: var(--emojipurple)">Enviar ejemplo por MD</button>
-                        <input id="exampleLevel" type="number" min="1" max="1000" placeholder="Nivel" style="height: 37px; width: 70px">
+                        <input id="exampleLevel" aria-label="Nivel de ejemplo" type="number" min="1" max="1000" placeholder="Nivel" style="height: 37px; width: 70px">
                     </div>
                 </div>
             </div>
@@ -458,7 +472,7 @@
                 <div class="sideoption">
                     <h2>Canal</h2>
                     <p class="details">¿En qué canal se debería enviar el mensaje?</p>
-                    <select id="lvlMessageSelect" saveName="levelUp.channel">
+                    <select id="lvlMessageSelect" aria-label="Canal de subida de nivel" saveName="levelUp.channel">
                         <option value="current">Canal actual</option>
                         <option value="dm">Enviar por MD</option>
                     </select>
@@ -468,7 +482,7 @@
                     <h2>Modo embed</h2>
                     <p class="details">Envía un embed más vistoso en vez de un mensaje normal (¡avanzado!)</p>
                     <label class="slider" style="margin-top: 5px">
-                        <input id="toggleLvlUpEmbed" type="checkbox" tabindex="0" db="levelUp.embed" saveName="db">
+                        <input aria-label="Modo embed" id="toggleLvlUpEmbed" type="checkbox" tabindex="0" db="levelUp.embed" saveName="db">
                         <span class="sliderspan"></span>
                     </label>
                 </div>
@@ -487,7 +501,7 @@
                     <div class="field">
                         <div class="centerflex spacedflex">
                             <p>Cada</p>
-                            <input id="num_levelinterval" style="width: 100px" type="number" min="1" max="1000" default="1" db="levelUp.multiple" saveName="db">
+                            <input aria-label="Múltiplo de niveles" id="num_levelinterval" style="width: 100px" type="number" min="1" max="1000" default="1" db="levelUp.multiple" saveName="db">
                             <p>nivel(es)</p>
                         </div>
                     </div>
@@ -499,7 +513,7 @@
                     <div class="field">
                         <div class="centerflex spacedflex">
                             <p>Nivel</p>
-                            <input id="num_levelmultipleuntil" style="width: 100px" type="number" min="0" max="1000" default="0" db="levelUp.multipleUntil" saveName="db">
+                            <input aria-label="Usar el múltiplo hasta el nivel" id="num_levelmultipleuntil" style="width: 100px" type="number" min="0" max="1000" default="0" db="levelUp.multipleUntil" saveName="db">
                         </div>
                     </div>
                 </div>
@@ -509,7 +523,7 @@
                 <h2>Solo roles de recompensa</h2>
                 <p class="details">Solo envía el mensaje de subida de nivel al obtener un nuevo rol de recompensa</p>
                 <label class="slider" style="margin-top: 5px">
-                    <input type="checkbox" tabindex="0" db="levelUp.rewardRolesOnly" saveName="db" onchange="$('#roleVariables').toggle($(this).prop('checked'))">
+                    <input aria-label="Mensaje solo con roles de recompensa" type="checkbox" tabindex="0" db="levelUp.rewardRolesOnly" saveName="db" onchange="$('#roleVariables').toggle($(this).prop('checked'))">
                     <span class="sliderspan"></span>
                 </label>
             </div>
@@ -529,9 +543,9 @@
             <p class="details" style="padding-right: 30px">A los miembros con un rol multiplicador se les multiplicará la XP ganada por mensajes según el valor indicado abajo</p>
 
             <div style="margin-top:10px" class="centerflex spacedflex">
-                <select id="roleMultiplierSelect"></select>
+                <select aria-label="Rol del multiplicador" id="roleMultiplierSelect"></select>
                 <p>otorga</p>
-                <input id="roleMultiplierAmount" type="number" decimals="4" style="width: 70px; margin-right: 2px" min="0" max="100">
+                <input aria-label="Multiplicador de rol" id="roleMultiplierAmount" type="number" decimals="4" style="width: 70px; margin-right: 2px" min="0" max="100">
                 <p style="white-space: nowrap; margin-left: 6px">⨯ XP</p>
             </div>
 
@@ -543,7 +557,7 @@
 
             <h2 style="margin-top: 40px">Prioridad de rol</h2>
             <p class="details">Si un miembro tiene varios roles, ¿cuál debería tener prioridad?<br>(los multiplicadores de 0x siempre tendrán prioridad, sin importar este ajuste)</p>
-            <select db="multipliers.rolePriority" id="rolePriority" desc="role" class="multiplierSelect" saveName="db">
+            <select aria-label="Prioridad de rol" db="multipliers.rolePriority" id="rolePriority" desc="role" class="multiplierSelect" saveName="db">
                 <option value="largest">Multiplicador más alto</option>
                 <option value="smallest">Multiplicador más bajo</option>
                 <option value="highest">Rol más alto</option>
@@ -558,9 +572,9 @@
             <p class="details">Los multiplicadores de categoría solo se aplicarán a los canales que no tengan un multiplicador más específico. Los hilos sin multiplicador usarán el de su canal padre por defecto.</p>
 
             <div style="margin-top:10px" class="centerflex spacedflex">
-                <select id="channelMultiplierSelect"></select>
+                <select aria-label="Canal del multiplicador" id="channelMultiplierSelect"></select>
                 <p>otorga</p>
-                <input id="channelMultiplierAmount" type="number" decimals="4" style="width: 70px; margin-right: 2px" min="0" max="100">
+                <input aria-label="Multiplicador de canal" id="channelMultiplierAmount" type="number" decimals="4" style="width: 70px; margin-right: 2px" min="0" max="100">
                 <p style="white-space: nowrap; margin-left: 6px">⨯ XP</p>
             </div>
 
@@ -572,7 +586,7 @@
 
             <h2 style="margin-top: 40px">Acumulación</h2>
             <p class="details">¿Qué debería pasar si un miembro también tiene un rol multiplicador?<br>(la ganancia de XP siempre será 0 si alguno de los multiplicadores es 0x)</p>
-            <select db="multipliers.channelStacking" id="channelStacking" desc="channel" class="multiplierSelect" saveName="db">
+            <select aria-label="Acumulación de multiplicadores" db="multipliers.channelStacking" id="channelStacking" desc="channel" class="multiplierSelect" saveName="db">
                 <option value="multiply">Multiplicar junto con el rol</option>
                 <option value="add">Sumar junto con el rol</option>
                 <option value="largest">Usar el multiplicador más alto</option>
@@ -593,7 +607,7 @@
             <h2>Activar tarjetas de rango</h2>
             <p class="details">Permite a los miembros consultar su XP con /rank. Desactivar esto también ocultará la mayoría de la información en /calculate.</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="rankCard.disabled" invert="true" saveName="db" onchange="$('.ifrankenabled').toggle($(this).prop('checked'))">
+                <input aria-label="Activar tarjetas de rango" type="checkbox" tabindex="0" db="rankCard.disabled" invert="true" saveName="db" onchange="$('.ifrankenabled').toggle($(this).prop('checked'))">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -603,7 +617,7 @@
             <h2>Ocultar cooldown</h2>
             <p class="details">Evita que los miembros vean el tiempo restante hasta que puedan volver a ganar XP.</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="rankCard.hideCooldown" saveName="db">
+                <input aria-label="Ocultar cooldown" type="checkbox" tabindex="0" db="rankCard.hideCooldown" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -612,7 +626,7 @@
             <h2>Ocultar multiplicadores</h2>
             <p class="details">Evita que los miembros vean qué roles tienen multiplicadores. (excepto los de 0x)</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="hideMultipliers" saveName="db">
+                <input aria-label="Ocultar multiplicadores" type="checkbox" tabindex="0" db="hideMultipliers" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -621,7 +635,7 @@
             <h2>Forzar oculto</h2>
             <p class="details">Fuerza a que los usos de /rank sean siempre ocultos (efímeros), es decir, que solo el miembro que escribió el comando pueda ver el mensaje.<br></p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="rankCard.ephemeral" saveName="db">
+                <input aria-label="Forzar /rank oculto" type="checkbox" tabindex="0" db="rankCard.ephemeral" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -630,7 +644,7 @@
             <h2>XP relativa</h2>
             <p class="details">Cambia la sección de 'siguiente nivel' de /rank para que empiece en 0 y solo incluya la XP de ese nivel. Ej. Si el nivel 10 requiere 2000 XP y el nivel 11 requiere 3000, se mostrará "500/1000 XP hasta el nivel 11" para un miembro con 2500 XP.</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="rankCard.relativeLevel" saveName="db">
+                <input aria-label="XP relativa" type="checkbox" tabindex="0" db="rankCard.relativeLevel" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -651,7 +665,7 @@
             <h2>Activar clasificación</h2>
             <p class="details">Permite a los miembros ver y comparar sus rangos en una gran clasificación.</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="leaderboard.disabled" invert="true" saveName="db" onchange="$('.iflbenabled').toggle($(this).prop('checked'))">
+                <input aria-label="Activar clasificación" type="checkbox" tabindex="0" db="leaderboard.disabled" invert="true" saveName="db" onchange="$('.iflbenabled').toggle($(this).prop('checked'))">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -661,7 +675,7 @@
             <h2>Forzar oculto</h2>
             <p class="details">Fuerza a que los usos de /top sean siempre ocultos (efímeros).<br></p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="leaderboard.ephemeral" saveName="db">
+                <input aria-label="Forzar /top oculto" type="checkbox" tabindex="0" db="leaderboard.ephemeral" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -670,7 +684,7 @@
             <h2>Ocultar roles de recompensa</h2>
             <p class="details">Desactiva la visualización de la lista de roles de recompensa en la clasificación online.</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="leaderboard.hideRoles" saveName="db">
+                <input aria-label="Ocultar roles de recompensa" type="checkbox" tabindex="0" db="leaderboard.hideRoles" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -679,7 +693,7 @@
             <h2>Nivel mínimo</h2>
             <p class="details">Restringe la clasificación a los miembros que hayan alcanzado cierto nivel. Muestra a todos los miembros del servidor si se pone en 0.</p>
             <div class="centerflex spacedflex">
-                <input id="minLevel" style="width: 100px" type="number" min="0" max="1000" placeholder="0" default="0" db="leaderboard.minLevel" saveName="db">
+                <input id="minLevel" aria-label="Nivel mínimo de la clasificación" style="width: 100px" type="number" min="0" max="1000" placeholder="0" default="0" db="leaderboard.minLevel" saveName="db">
             </div>
         </div>
 
@@ -687,7 +701,7 @@
             <h2>Miembros máximos</h2>
             <p class="details">Solo permite ver los X miembros con mejor puesto en la clasificación. Muestra a todos los miembros del servidor si se pone en 0.</p>
             <div class="centerflex spacedflex">
-                <input id="maxEntries" style="width: 100px" type="number" min="0" max="1000000" placeholder="0" default="0" db="leaderboard.maxEntries" saveName="db">
+                <input aria-label="Miembros máximos" id="maxEntries" style="width: 100px" type="number" min="0" max="1000000" placeholder="0" default="0" db="leaderboard.maxEntries" saveName="db">
             </div>
         </div>
 
@@ -695,7 +709,7 @@
             <h2>Clasificación privada</h2>
             <p class="details">Restringe la clasificación online para que solo los miembros del servidor puedan acceder a ella.<br>(requiere iniciar sesión)</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="leaderboard.private" saveName="db">
+                <input aria-label="Clasificación privada" type="checkbox" tabindex="0" db="leaderboard.private" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -717,6 +731,7 @@
             <button class="exportXP" format="json" style="margin-left: 10px">Descargar como .json</button>
             <button class="exportXP" format="csv" style="margin-left: 10px">Descargar como .csv</button>
             <button class="exportXP" format="txt" style="margin-left: 10px">Descargar como .txt</button>
+            <p id="exportStatus" role="status" aria-atomic="true"></p>
         </div>
         <div class="settingBreak"></div>
 
@@ -757,11 +772,11 @@
 
             <div class="importdiv" importtype="json">
                 <p class="details">Copia la XP y los ajustes de otro servidor que use este bot. <b>Requiere ser el propietario del servidor</b></p>
-                <p class="details">El formato .json esperado es el mismo que al pulsar "descargar todos los datos" al principio de esta sección</p>
+                <p class="details">Puedes usar la descarga de XP en JSON o la copia completa. Los mensajes, las rachas y los récords actuales se conservan.</p>
 
                 <div class="importField">
                     <label for="importJSONFile">Archivo de datos</label>
-                    <input type="file" id="importJSONFile" accept="application/json">
+                    <input type="file" id="importJSONFile" aria-label="Archivo JSON que importar" accept="application/json">
                 </div>
 
                 <div class="importOption">
@@ -769,7 +784,7 @@
                         <input class="importSetting" option="xp" aria-label="Importar XP" type="checkbox" checked>
                         <span class="sliderspan"></span>
                     </label>
-                    <p>Importar XP (¡sobrescribe a los miembros existentes!)</p>
+                    <p>Actualizar la XP de los miembros incluidos en el archivo</p>
                 </div>
 
                 <div class="importOption">
@@ -830,7 +845,7 @@
             <h2>Ignorar permisos</h2>
             <p class="details">Permite que <b>cualquiera</b> ejecute comandos de moderador (ej. /addxp o /clear) aunque no tengan el permiso de Gestionar servidor. Útil si quieres configurar permisos personalizados de comandos slash para el servidor.</p>
             <label class="slider" style="margin-top: 5px">
-                <input type="checkbox" tabindex="0" db="manualPerms" saveName="db">
+                <input aria-label="Ignorar permisos" type="checkbox" tabindex="0" db="manualPerms" saveName="db">
                 <span class="sliderspan"></span>
             </label>
         </div>
@@ -839,7 +854,7 @@
             <h2>Nivel máximo</h2>
             <p class="details">El nivel más alto que pueden alcanzar los miembros. Aún podrán ganar XP después de esto.<br>Para desactivar la ganancia de XP tras alcanzar el nivel máximo, usa un rol de recompensa con un multiplicador de 0x.</p>
             <div class="centerflex spacedflex" style="margin-top: 10px">
-                <input style="width: 80px" type="number" min="0" max="1000" placeholder="1000" default="1000" db="maxLevel" saveName="db">
+                <input style="width: 80px" type="number" min="1" max="1000" placeholder="1000" default="1000" db="maxLevel" aria-label="Nivel máximo" saveName="db">
             </div>
         </div>
 
@@ -848,14 +863,14 @@
             <p class="details">Cambia el color del embed al usar /rank.<br>Por defecto usa el color de rol/perfil del miembro.</p>
             <div class="centerflex" style="height: 45px">
                 <label class="slider" style="margin-top: 5px">
-                    <input type="checkbox" tabindex="0" id="useCustomEmbedColRank" onchange="$('#customEmbedColRankConfig').toggle($(this).prop('checked')); checkUnsavedChanges()">
+                    <input aria-label="Usar color propio en /rank" type="checkbox" tabindex="0" id="useCustomEmbedColRank" onchange="$('#customEmbedColRankConfig').toggle($(this).prop('checked')); checkUnsavedChanges()">
                     <span class="sliderspan"></span>
                 </label>
 
                 <div id="customEmbedColRankConfig" class="centerflex" style="display: none">
-                    <input style="width: 100px; margin-left: 20px" class="colorInput" for="customEmbedColRank" maxlength="7" value="#00ff80" placeholder="#00ff80">
-                    <div style="margin-left: 10px" class="colInputPreview" for="customEmbedColRank" tabindex="0"></div>
-                    <input class="hiddenColInput previewColorInput" value="#00ff80" type="color" id="customEmbedColRank" db="rankCard.embedColor" saveName="db" useIf="useCustomEmbedColRank">
+                    <input style="width: 100px; margin-left: 20px" class="colorInput" aria-label="Color de /rank en hexadecimal" for="customEmbedColRank" maxlength="7" value="#00ff80" placeholder="#00ff80">
+                    <div style="margin-left: 10px" class="colInputPreview" role="button" aria-label="Elegir color de /rank" for="customEmbedColRank" tabindex="0"></div>
+                    <input class="hiddenColInput previewColorInput" value="#00ff80" type="color" id="customEmbedColRank" aria-label="Selector de color de /rank" db="rankCard.embedColor" saveName="db" useIf="useCustomEmbedColRank">
                 </div>
             </div>
         </div>
@@ -865,14 +880,14 @@
             <p class="details">Cambia el color del embed al usar /top.<br>Por defecto usa el verde de Polaris.</p>
             <div class="centerflex" style="height: 45px">
                 <label class="slider" style="margin-top: 5px">
-                    <input type="checkbox" tabindex="0" id="useCustomEmbedColTop" onchange="$('#customEmbedColTopConfig').toggle($(this).prop('checked')); checkUnsavedChanges()">
+                    <input aria-label="Usar color propio en /top" type="checkbox" tabindex="0" id="useCustomEmbedColTop" onchange="$('#customEmbedColTopConfig').toggle($(this).prop('checked')); checkUnsavedChanges()">
                     <span class="sliderspan"></span>
                 </label>
 
                 <div id="customEmbedColTopConfig" class="centerflex" style="display: none">
-                    <input style="width: 100px; margin-left: 20px" class="colorInput" for="customEmbedColTop" maxlength="7" value="#00ff80" placeholder="#00ff80">
-                    <div style="margin-left: 10px" class="colInputPreview" for="customEmbedColTop" tabindex="0"></div>
-                    <input class="hiddenColInput previewColorInput" value="#00ff80" type="color" id="customEmbedColTop" db="leaderboard.embedColor" saveName="db" useIf="useCustomEmbedColTop">
+                    <input style="width: 100px; margin-left: 20px" class="colorInput" aria-label="Color de /top en hexadecimal" for="customEmbedColTop" maxlength="7" value="#00ff80" placeholder="#00ff80">
+                    <div style="margin-left: 10px" class="colInputPreview" role="button" aria-label="Elegir color de /top" for="customEmbedColTop" tabindex="0"></div>
+                    <input class="hiddenColInput previewColorInput" value="#00ff80" type="color" id="customEmbedColTop" aria-label="Selector de color de /top" db="leaderboard.embedColor" saveName="db" useIf="useCustomEmbedColTop">
                 </div>
             </div>
         </div>
@@ -885,15 +900,17 @@
 <script type="text/javascript" src="/js/vendor/jquery-3.6.0.min.js"></script>
 
 <script>
-    // Desmos pesa ~2,7 MB: se carga en segundo plano para no bloquear el panel
-    const desmosReady = new Promise(resolve => {
-        let sc = document.createElement("script")
-        sc.src = "https://www.desmos.com/api/v1.7/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6"
-        sc.async = true
-        sc.onload = () => resolve(true)
-        sc.onerror = () => resolve(false)
-        document.head.appendChild(sc)
-    })
+    // No contactar con Desmos hasta que el gráfico esté cerca de la zona visible.
+    function loadCalculator() {
+        return new Promise(resolve => {
+            let sc = document.createElement("script")
+            sc.src = "https://www.desmos.com/api/v1.7/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6"
+            sc.async = true
+            sc.onload = () => resolve(true)
+            sc.onerror = () => resolve(false)
+            document.head.appendChild(sc)
+        })
+    }
     addUhOh()
 
     // Escapa texto de Discord (nombres de roles, canales, servidor) antes de meterlo en HTML.
@@ -902,25 +919,38 @@
         return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
     }
 
+    function setAccountMenu(open) {
+        $('#userMenu').toggleClass('open', open)
+        $('#userMenuButton').attr('aria-expanded', String(open))
+    }
     $('#userMenuButton').on('click', function(e) {
         e.stopPropagation()
-        $('#userMenu').toggleClass('open')
+        setAccountMenu(!$('#userMenu').hasClass('open'))
     })
     $('#userDropdown').on('click', function(e) { e.stopPropagation() })
-    $(document).on('click', function() { $('#userMenu').removeClass('open') })
+    $(document).on('click', function() { setAccountMenu(false) })
 
+    function setMobileMenu(open) {
+        if (!open) setAccountMenu(false)
+        $('#sidebar, #sidebarBackdrop').toggleClass('open', open)
+        $('#sidebarToggle').attr('aria-expanded', String(open)).attr('aria-label', open ? 'Cerrar menú' : 'Abrir menú')
+    }
     $('#sidebarToggle').on('click', function(e) {
         e.stopPropagation()
-        $('#sidebar').toggleClass('open')
-        $('#sidebarBackdrop').toggleClass('open')
+        setMobileMenu(!$('#sidebar').hasClass('open'))
     })
-    $('#sidebarBackdrop').on('click', function() {
-        $('#sidebar').removeClass('open')
-        $(this).removeClass('open')
+    $('#sidebarBackdrop').on('click', () => setMobileMenu(false))
+    $(document).on('keydown', function(e) {
+        if (e.key === 'Escape' && $('#userMenu').hasClass('open')) {
+            setAccountMenu(false)
+            $('#userMenuButton').trigger('focus')
+        } else if (e.key === 'Escape' && $('#sidebar').hasClass('open')) {
+            setMobileMenu(false)
+            $('#sidebarToggle').trigger('focus')
+        }
     })
     $(document).on('click', '.category', function() {
-        $('#sidebar').removeClass('open')
-        $('#sidebarBackdrop').removeClass('open')
+        setMobileMenu(false)
     })
 
     const guildID = "1093864130030612521" // servidor único: TS Community Brawl
@@ -945,20 +975,9 @@
         }
     }
 
-    // Si venimos de la clasificación, los ajustes ya están precargados (menos de 2 min): se pintan
-    // al momento. Se usan una sola vez; después de guardar, la próxima visita vuelve a pedirlos.
-    const preloadedSettings = (() => {
-        try {
-            const c = JSON.parse(sessionStorage.getItem("ts_settings_cache") || "null")
-            sessionStorage.removeItem("ts_settings_cache")
-            return c && c.data && Date.now() - c.at < 2 * 60 * 1000 ? c.data : null
-        } catch (e) { return null }
-    })()
-    if (preloadedSettings) $('#loading').hide()
-    ;(preloadedSettings ? Promise.resolve(preloadedSettings) : Fetch(`/api/settings`)).then(data => {
-
-        console.log(data)
-
+    // Comprobar la sesión actual antes de mostrar información administrativa.
+    try { sessionStorage.removeItem('ts_settings_cache') } catch {}
+    Fetch('/api/settings').then(data => {
         let db = data.settings
         serverName = data.guild.name
         document.title = "Ajustes de " + serverName
@@ -983,15 +1002,31 @@
             top: 10 ** 5.5
         }
 
-        // failsafe in case the desmos api breaks
         let desmosGraph = null
-        desmosReady.then(ok => {
-            if (!ok || typeof Desmos == "undefined") return $('#desmosJumpscare').removeAttr("style").text("No se ha podido cargar la gráfica")
-            desmosGraph = Desmos.GraphingCalculator(document.getElementById('xpGraph'), desmosConfig)
-            desmosGraph.setMathBounds(desmosBounds)
-            desmosGraph.setDefaultState(desmosGraph.getState())
-            if (typeof updateCurveTable == "function") updateCurveTable()
-        })
+        const graph = document.getElementById('xpGraph')
+        async function showGraph() {
+            const status = $('#desmosJumpscare').attr('role', 'status').show().text('Cargando gráfica…')
+            try {
+                if (!await loadCalculator()) throw new Error('Desmos')
+                desmosGraph = Desmos.GraphingCalculator(graph, desmosConfig)
+                desmosGraph.setMathBounds(desmosBounds)
+                desmosGraph.setDefaultState(desmosGraph.getState())
+                updateCurveTable()
+                status.hide()
+            } catch {
+                desmosGraph = null
+                graph.hidden = true
+                status.text('No se pudo cargar la gráfica. Puedes consultar los valores en la tabla de XP.')
+            }
+        }
+        if ('IntersectionObserver' in window) {
+            const observer = new IntersectionObserver(entries => {
+                if (!entries.some(entry => entry.isIntersecting)) return
+                observer.disconnect()
+                showGraph()
+            }, { rootMargin: '250px' })
+            observer.observe(graph)
+        } else showGraph()
 
         $('.serverName').text(data.guild.name)
         $('.serverMembers').text(commafy(data.guild.members || "?") + " miembro" + (data.guild.members == 1 ? "" : "s"))
@@ -1004,7 +1039,7 @@
                 : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(data.user.id) >> 22n) % 6n)}.png`
             $('#username').text(data.user.displayName)
             $('#cfgUserRole').text(((u, mod) => (u && u.topRole) ? u.topRole : (u && u.isOwner) ? "Owner" : mod ? "Administrador" : "Miembro")(data.user, true))
-            $('#userAvatar').attr("src", avatarURL)
+            $('#userAvatar').one('error', function() { this.src = '/assets/avatar.png' }).attr('src', avatarURL)
         }
         
         // fill in inputs with current values
@@ -1040,6 +1075,7 @@
         $('input[updatecurve]').blur(function() {
             checkMinMax()
             updateCurveTable()
+            checkUnsavedChanges()
         })
 
         // update cooldown time on change
@@ -1184,28 +1220,25 @@
 
         // Cabecera del resumen: servidor + datos clave de un vistazo
         {
-            const escH = t => $('<i>').text(t ?? "").html()
-            const nf = n => Number(n || 0).toLocaleString("es-ES")
-            const saved = data.guild.lastUpdate ? new Date(data.guild.lastUpdate).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "nunca"
-            const st = data.settings || {}
-            const chips = [
-                ["Miembros", nf(data.guild.members)],
-                ["XP por mensaje", st.gain ? (st.gain.min == st.gain.max ? nf(st.gain.min) : `${nf(st.gain.min)}–${nf(st.gain.max)}`) : "—"],
-                ["Cooldown", st.gain ? `${nf(st.gain.time)} s` : "—"],
-                ["Recompensas", nf((st.rewards || []).length)],
-                ["Nivel máximo", nf(st.maxLevel)],
-            ]
             $('#serverInfo').prepend(`<header class="adminHero">
                 <div class="adminHeroGlow" aria-hidden="true"></div>
-                <img class="adminHeroIcon" src="${escH(data.guild.icon || "/assets/server-icon-128.webp")}" alt="" onerror="this.onerror=null;this.src='/assets/server-icon-128.webp'">
+                <img class="adminHeroIcon" alt="" onerror="this.onerror=null;this.src='/assets/server-icon-128.webp'">
                 <div class="adminHeroText">
                     <span class="adminHeroEyebrow">Panel de administración</span>
-                    <h1>${escH(data.guild.name).replace(/\bBrawl\b/g, '<span class="brandAccent">Brawl</span>')}</h1>
-                    <p><span class="adminHeroStatus ${st.enabled ? "on" : "off"}"><i></i>${st.enabled ? "XP activada" : "XP desactivada"}</span><span class="adminHeroSaved">Último guardado: ${escH(saved)}</span></p>
+                    <h1>${esc(data.guild.name).replace(/\bBrawl\b/g, '<span class="brandAccent">Brawl</span>')}</h1>
+                    <p><span class="adminHeroStatus"><i></i><span></span></span><span class="adminHeroSaved"></span></p>
                 </div>
-                <dl class="adminHeroStats">${chips.map(([k, v]) => `<div><dt>${k}</dt><dd>${escH(v)}</dd></div>`).join("")}</dl>
+                <dl class="adminHeroStats">
+                    <div><dt>Miembros</dt><dd id="heroMembers"></dd></div>
+                    <div><dt>XP por mensaje</dt><dd id="heroGain"></dd></div>
+                    <div><dt>Espera</dt><dd id="heroTime"></dd></div>
+                    <div><dt>Recompensas</dt><dd id="heroRewards"></dd></div>
+                    <div><dt>Nivel máximo</dt><dd id="heroLevel"></dd></div>
+                </dl>
             </header>
             <p class="adminSectionLabel">Secciones</p>`)
+            $('.adminHeroIcon').attr('src', data.guild.icon || '/assets/server-icon-128.webp')
+            $('#heroMembers').text(Number(data.guild.members || 0).toLocaleString('es-ES'))
         }
 
         // home tab
@@ -1223,10 +1256,12 @@
         })
         
         // on category change
-        $('.category:not(.memberLink)').on("click keydown", function(e) {
+        const categories = $('.category[category]').attr('role', 'button')
+        categories.on("click keydown", function(e) {
             if (ignoreTabPress(e)) return
-            $('.current').removeClass('current')
-            $(this).addClass('current')
+            if (e.type === 'keydown') e.preventDefault()
+            categories.removeClass('current').removeAttr('aria-current')
+            $(this).addClass('current').attr('aria-current', 'page')
             $('.configboxes').hide()
             $(`.configboxes[tab="${$(this).attr('category')}"]`).show()
             $('.hideOnLoad').hide()
@@ -1234,16 +1269,30 @@
             try { history.replaceState({}, "", location.pathname + ($(this).attr('category') == 'server' ? '' : '?tab=' + $(this).attr('category'))) } catch {}
         })
         $('.memberLink:not(.webLink)').each(function() { $(this).attr('href', `/${$(this).attr('data-path')}`) })
-        let startTab = new URLSearchParams(location.search).get('tab')
-        $(`.category[category="${startTab && $(`.category[category="${startTab}"]`).length ? startTab : "server"}"]`).trigger('click') // default category
+        const startTab = new URLSearchParams(location.search).get('tab')
+        const selected = categories.filter((_, item) => item.getAttribute('category') === startTab)
+        ;(selected.length ? selected : categories.filter('[category="server"]')).first().trigger('click')
 
-        $('.categoryShortcut').on("click keydown", function(e) {
+        $('.categoryShortcut').attr({ role: 'button', tabindex: 0 }).on("click keydown", function(e) {
             if (ignoreTabPress(e)) return
+            e.preventDefault()
             $(`.category[category="${$(this).attr('category')}"]`).trigger('click')
         })
 
         // extra info on home
         updateHomeInfo = function(data) {
+            const nf = n => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 4 })
+            const saved = lastUpdated ? new Date(lastUpdated).toLocaleString('es-ES', {
+                day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+            }) : 'nunca'
+            $('.adminHeroSaved').text('Último guardado: ' + saved)
+            $('.adminHeroStatus').toggleClass('on', !!data.enabled).toggleClass('off', !data.enabled)
+                .find('span').text(data.enabled ? 'XP activada' : 'XP desactivada')
+            const min = nf(data['gain.min']), max = nf(data['gain.max'])
+            $('#heroGain').text(min === max ? min : min + '–' + max)
+            $('#heroTime').text(nf(data['gain.time']) + ' s')
+            $('#heroRewards').text(nf(data.rewards.length))
+            $('#heroLevel').text(nf(data.maxLevel))
             $('p[cat="extra"][category="xp"]').text(data.enabled ? `¡Activado! ${commafy(data["gain.min"])}${data["gain.min"] == data["gain.max"] ? "" : `-${commafy(data["gain.max"])}`} XP cada ${commafy(data["gain.time"])}s` : "¡XP desactivada!").css("color", data.enabled ? "var(--polarisgreen)" : "#ff6666")
             $('p[cat="extra"][category="rewardroles"]').text(data.rewards.length ? addEs(data.rewards.length, "rol de recompensa", "roles de recompensa") : "Sin roles de recompensa")
             $('p[cat="extra"][category="levelup"]').text(data["levelUp.enabled"] && data["levelUp.message"] ? `¡Activado!${data["levelUp.embed"] ? " (embed)" : ""}` : "Desactivado")
@@ -1263,6 +1312,15 @@
         let rewards = db.rewards
         rewards.forEach(x => { if (!x.noSync) x.noSync = false }) // undefined -> false
 
+        // Al reconstruir una tabla, devolver el foco al mismo control
+        function keepFocus(build) {
+            const el = document.activeElement
+            const key = ['roleID', 'channelID', 'tr'].filter(a => el?.hasAttribute(a)).map(a => `[${a}="${el.getAttribute(a)}"]`).join('')
+            const cls = el?.classList[0]
+            build()
+            if (key && cls) $(`.${cls}${key}`).trigger('focus')
+        }
+
         function buildRewardTable() {
             let excludeEnabled = $('#excludeRewardToggle').prop('checked')
             rewards = rewards.sort((a, b) => a.level - b.level)
@@ -1279,11 +1337,12 @@
                 if (!foundRole) return
                 else $(`#rewardRoleSelect option[value=${reward.id}]`).prop('hidden', true)
 
-                $('#rewards div[col="lvl"]').append(`<p class="rewardLevel numberinput" tabindex="-1" roleID="${reward.id}" min="1" max="1000" default="10" contenteditable>${reward.level}</p>`)
+                const roleName = esc(foundRole.name)
+                $('#rewards div[col="lvl"]').append(`<p class="rewardLevel numberinput" tabindex="0" role="textbox" aria-label="Nivel de ${roleName}" roleID="${reward.id}" min="1" max="1000" default="10" contenteditable>${reward.level}</p>`)
                 $('#rewards div[col="role"]').append(`<p class="longname" style="color: ${foundRole.color == "#000000" ? "var(--defaultrolecol)" : foundRole.color}">${esc(foundRole.name)}</p>`)
-                $('#rewards div[col="keep"]').append(`<p class="toggleRow" tr="keep" tabindex="0" roleID="${reward.id}" style="color: ${reward.keep ? "lime" : "nah"}">${reward.keep ? "Sí" : "No"}${reward.noSync && !excludeEnabled ? "*" : ""}</p>`)
-                $('#rewards div[col="exclude"]').append(`<p class="toggleRow" tr="noSync" tabindex="0" roleID="${reward.id}" style="color: ${reward.noSync ? "red" : "lime"}">${reward.noSync ? "No" : "Sí"}</p>`)
-                $('#rewards div[col="delete"]').append(`<p class="deleteRow deleteReward" tabindex="0" roleID="${reward.id}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Eliminar"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></p>`)
+                $('#rewards div[col="keep"]').append(`<p class="toggleRow" tr="keep" tabindex="0" role="button" aria-pressed="${!!reward.keep}" aria-label="Mantener ${roleName}" roleID="${reward.id}" style="color: ${reward.keep ? "lime" : "nah"}">${reward.keep ? "Sí" : "No"}${reward.noSync && !excludeEnabled ? "*" : ""}</p>`)
+                $('#rewards div[col="exclude"]').append(`<p class="toggleRow" tr="noSync" tabindex="0" role="button" aria-pressed="${!reward.noSync}" aria-label="Sincronizar ${roleName}" roleID="${reward.id}" style="color: ${reward.noSync ? "red" : "lime"}">${reward.noSync ? "No" : "Sí"}</p>`)
+                $('#rewards div[col="delete"]').append(`<p class="deleteRow deleteReward" tabindex="0" role="button" aria-label="Eliminar recompensa ${roleName}" roleID="${reward.id}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Eliminar"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></p>`)
             })
             $('#rewardCount').html(rewards.length)
             checkUnsavedChanges()
@@ -1327,7 +1386,7 @@
             let keep = !$('#rewardKeep').prop('checked')
             let noSync = $('#rewardExclude').prop('checked')
 
-            if (!data.roles.some(x => x.id == roleID) || rewards.some(x => x.id == roleID) || !level || level <= 0 || level > 1000) return
+            if (!data.roles.some(x => x.id == roleID) || rewards.some(x => x.id == roleID) || !level || level <= 0 || level > 1000) return alert("Elige un rol sin recompensa y un nivel entre 1 y 1000.")
             else rewards.push({ id: roleID, level, keep, noSync })
             $('#rewardRoleSelect').val("none")
             buildRewardTable()
@@ -1347,17 +1406,20 @@
             if (ignoreTabPress(e)) return
             let tr = $(this).attr("tr")
             let foundReward = rewards.find(x => x.id == $(this).attr("roleID"))
+            e.preventDefault()
             if (foundReward) foundReward[tr] = !foundReward[tr]
-            buildRewardTable()
+            keepFocus(buildRewardTable)
         })
 
         // reward role - delete
         $(document).on('click keydown', '.deleteReward', function(e) {
             if (ignoreTabPress(e)) return
+            e.preventDefault()
             let foundReward = rewards.find(x => x.id == $(this).attr("roleID"))
             if (foundReward) rewards = rewards.filter(x => x.id != foundReward.id)
             $(`#rewardRoleSelect option[value=${foundReward.id}]`).prop('hidden', false)
             buildRewardTable()
+            $('#rewardRoleSelect').trigger('focus')
         })
 
         // reward role - edit level
@@ -1365,8 +1427,10 @@
             let foundReward = rewards.find(x => x.id == $(this).attr("roleID"))
             if (!foundReward) return
             let newVal = Math.round($(this).text())
-            if (newVal != foundReward.level && newVal > 0 && newVal <= 1000) foundReward.level = newVal
-            buildRewardTable()
+            if (newVal == foundReward.level || !(newVal > 0 && newVal <= 1000)) return $(this).text(foundReward.level)
+            foundReward.level = newVal
+            checkUnsavedChanges()
+            setTimeout(() => keepFocus(buildRewardTable))
         })
 
         // reward role - toggle excuded
@@ -1401,9 +1465,9 @@
                 if (!foundRole) return
                 else $(`#roleMultiplierSelect option[value=${boost.id}]`).prop('hidden', true)
 
-                $('#roleMultipliers div[col="boost"]').append(`<p class="roleMultiplierAmount numberinput" roleID="${boost.id}" min="0" max="100" decimals="4" default="1" tabindex="-1" contenteditable>${+boost.boost}x</p>`)
+                $('#roleMultipliers div[col="boost"]').append(`<p class="roleMultiplierAmount numberinput" roleID="${boost.id}" min="0" max="100" decimals="4" default="1" tabindex="0" role="textbox" aria-label="Multiplicador de ${esc(foundRole.name)}" contenteditable>${+boost.boost}x</p>`)
                 $('#roleMultipliers div[col="role"]').append(`<p class="longname" style="color: ${foundRole.color == "#000000" ? "var(--defaultrolecol)" : foundRole.color}">${esc(foundRole.name)}</p>`)
-                $('#roleMultipliers div[col="delete"]').append(`<p class="deleteRow deleteRoleMultiplier" tabindex="0" roleID="${boost.id}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Eliminar"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></p>`)
+                $('#roleMultipliers div[col="delete"]').append(`<p class="deleteRow deleteRoleMultiplier" tabindex="0" role="button" aria-label="Eliminar multiplicador de ${esc(foundRole.name)}" roleID="${boost.id}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Eliminar"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></p>`)
             })
             $('#roleMultiplierCount').html(roleMultipliers.length)
             checkUnsavedChanges()
@@ -1414,7 +1478,7 @@
             let roleID = $('#roleMultiplierSelect').val()
             let boost = Number(Number($('#roleMultiplierAmount').val()).toFixed(2))
 
-            if (isNaN(boost) || !$('#roleMultiplierAmount').val() || !data.roles.some(x => x.id == roleID) || roleMultipliers.some(x => x.id == roleID) || boost < 0 || boost > 100) return
+            if (isNaN(boost) || !$('#roleMultiplierAmount').val() || !data.roles.some(x => x.id == roleID) || roleMultipliers.some(x => x.id == roleID) || boost < 0 || boost > 100) return alert("Elige un rol sin multiplicador y un valor entre 0 y 100.")
             else roleMultipliers.push({ id: roleID, boost: boost })
             $('#roleMultiplierSelect').val("none")
             buildRoleMultiplerTable()
@@ -1423,18 +1487,23 @@
         // multiplier role - delete
         $(document).on('click keydown', '.deleteRoleMultiplier', function(e) {
             if (ignoreTabPress(e)) return
+            e.preventDefault()
             let foundReward = roleMultipliers.find(x => x.id == $(this).attr("roleID"))
             if (foundReward) roleMultipliers = roleMultipliers.filter(x => x.id != foundReward.id)
             $(`#roleMultiplierSelect option[value=${foundReward.id}]`).prop('hidden', false)
             buildRoleMultiplerTable()
+            $('#roleMultiplierSelect').trigger('focus')
         })
         
         // multiplier role - edit amount
             $(document).on('blur', '.roleMultiplierAmount', function() {
             let foundMultiplier = roleMultipliers.find(x => x.id == $(this).attr("roleID"))
-            let newBoost = Number(Number($(this).text()).toFixed(2))
-            if (foundMultiplier && !isNaN(newBoost) && newBoost >= 0 && newBoost <= 100) foundMultiplier.boost = newBoost
-            buildRoleMultiplerTable()
+            if (!foundMultiplier) return
+            let newBoost = Number(Number($(this).text().replace(',', '.')).toFixed(2))
+            if (newBoost === +foundMultiplier.boost || !(newBoost >= 0 && newBoost <= 100)) return $(this).text(+foundMultiplier.boost + 'x')
+            foundMultiplier.boost = newBoost
+            checkUnsavedChanges()
+            setTimeout(() => keepFocus(buildRoleMultiplerTable))
         })
 
         // multiplier s - remove X when editing amount
@@ -1460,9 +1529,9 @@
                 if (!foundChannel) return
                 else $(`#channelMultiplierSelect option[value=${boost.id}]`).prop('hidden', true)
 
-                $('#channelMultipliers div[col="boost"]').append(`<p class="channelMultiplierAmount numberinput" channelID="${boost.id}" min="0" max="100" decimals="4" default="1" tabindex="-1" contenteditable>${+boost.boost}x</p>`)
+                $('#channelMultipliers div[col="boost"]').append(`<p class="channelMultiplierAmount numberinput" channelID="${boost.id}" min="0" max="100" decimals="4" default="1" tabindex="0" role="textbox" aria-label="Multiplicador de ${esc(foundChannel.name)}" contenteditable>${+boost.boost}x</p>`)
                 $('#channelMultipliers div[col="channel"]').append(`<p class="longname">${channelPrefixes[foundChannel.type] || "* "}${esc(foundChannel.name)}</p>`)
-                $('#channelMultipliers div[col="delete"]').append(`<p class="deleteRow deleteChannelMultiplier" tabindex="0" channelID="${boost.id}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Eliminar"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></p>`)
+                $('#channelMultipliers div[col="delete"]').append(`<p class="deleteRow deleteChannelMultiplier" tabindex="0" role="button" aria-label="Eliminar multiplicador de ${esc(foundChannel.name)}" channelID="${boost.id}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Eliminar"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></p>`)
             })
             $('#channelMultiplierCount').html(channelMultipliers.length)
             checkUnsavedChanges()
@@ -1473,26 +1542,32 @@
             let channelID = $('#channelMultiplierSelect').val()
             let boost = Number(Number($('#channelMultiplierAmount').val()).toFixed(2))
 
-            if (isNaN(boost) || !$('#channelMultiplierAmount').val() || !data.channels.some(x => x.id == channelID) || channelMultipliers.some(x => x.id == channelID) || boost < 0 || boost > 100) return
+            if (isNaN(boost) || !$('#channelMultiplierAmount').val() || !data.channels.some(x => x.id == channelID) || channelMultipliers.some(x => x.id == channelID) || boost < 0 || boost > 100) return alert("Elige un canal sin multiplicador y un valor entre 0 y 100.")
             else channelMultipliers.push({ id: channelID, boost: boost })
             $('#channelMultiplierSelect').val("none")
             buildChannelMultiplierTable()
         })
 
         // multiplier channel - delete
-        $(document).on('click', '.deleteChannelMultiplier', function() {
+        $(document).on('click keydown', '.deleteChannelMultiplier', function(e) {
+            if (ignoreTabPress(e)) return
+            e.preventDefault()
             let foundReward = channelMultipliers.find(x => x.id == $(this).attr("channelID"))
             if (foundReward) channelMultipliers = channelMultipliers.filter(x => x.id != foundReward.id)
             $(`#channelMultiplierSelect option[value=${foundReward.id}]`).prop('hidden', false)
             buildChannelMultiplierTable()
+            $('#channelMultiplierSelect').trigger('focus')
         })
         
         // multiplier channel - edit amount
             $(document).on('blur', '.channelMultiplierAmount', function() {
             let foundMultiplier = channelMultipliers.find(x => x.id == $(this).attr("channelID"))
-            let newBoost = Number(Number($(this).text()).toFixed(2))
-            if (foundMultiplier && !isNaN(newBoost) && newBoost >= 0 && newBoost <= 100) foundMultiplier.boost = newBoost
-            buildChannelMultiplierTable()
+            if (!foundMultiplier) return
+            let newBoost = Number(Number($(this).text().replace(',', '.')).toFixed(2))
+            if (newBoost === +foundMultiplier.boost || !(newBoost >= 0 && newBoost <= 100)) return $(this).text(+foundMultiplier.boost + 'x')
+            foundMultiplier.boost = newBoost
+            checkUnsavedChanges()
+            setTimeout(() => keepFocus(buildChannelMultiplierTable))
         })
 
 
@@ -1557,6 +1632,7 @@
 
         $('.colInputPreview').on("click keydown", function(e) {
             if (ignoreTabPress(e)) return
+            e.preventDefault()
             $(`#${$(this).attr("for")}`).trigger("click")
         })
 
@@ -1635,7 +1711,7 @@
 
     }).catch((e) => {
         console.error(e)
-        $('#errorheader').css('margin-top', '70px')
+        $('#sidebarToggle').hide()
         if (e.apiError) switch (e.code) {
             case "noPerms":
                 $('#errorheader').text("¡Sin permiso!")
@@ -1643,8 +1719,8 @@
                 break;
 
             case "login":
-                $('#errorheader').text("¡No has iniciado sesión!")
-                $('#errorfooter').text("Inicia sesión para gestionar este servidor.")
+                $('#errorheader').text("Accede a los ajustes")
+                $('#errorfooter').text("Inicia sesión con Discord para gestionar los niveles del servidor.")
                 $('#loginbutton').show()
                 break;
 
@@ -1654,11 +1730,15 @@
         }
 
         else {
-            $('#errorfooter').text(e.message)
+            $('#errorheader').text('No se pudieron cargar los ajustes')
+            $('#errorfooter').text('Comprueba tu conexión y vuelve a intentarlo.')
             $('#errorhelp').show()
         }
         
         $('#loading').hide()
+        if (!e.apiError || e.internalError) {
+            $('<button>', { type: 'button', text: 'Volver a intentar' }).on('click', () => location.reload()).appendTo('#uhoh')
+        }
         $('#uhoh').show()
     })
 
@@ -1703,45 +1783,62 @@
         return (e.type == "keydown" && ![32, 13].includes(e.keyCode))
     }
 
-    // check if unsaved changes were made
-    function hasUnsavedChanges() { 
-        return lastSavedData != JSON.stringify(generateSaveJSON())
+    let saving = false
+    let savedTimer
+    // Si se pierde la respuesta, el servidor podría haber aplicado la petición.
+    // Reenviar esas claves incluso si se vuelven a editar hasta su valor original.
+    const unconfirmedKeys = new Set()
+
+    function hasUnsavedChanges() {
+        return !!lastSavedData && (unconfirmedKeys.size > 0 || lastSavedData !== JSON.stringify(generateSaveJSON()))
     }
 
-    // generate save json but only the values that actually changed
-    function compareSaveJSON() {
-        let lastSaved = JSON.parse(lastSavedData)
-        let currentSaved = generateSaveJSON()
-        let diff = {}
-        Object.keys(currentSaved).forEach(k => {
-            if (JSON.stringify(currentSaved[k]) != JSON.stringify(lastSaved[k])) diff[k] = currentSaved[k]
-        })
+    function compareSaveJSON(current) {
+        const saved = JSON.parse(lastSavedData)
+        const diff = {}
+        for (const key of Object.keys(current)) {
+            if (unconfirmedKeys.has(key) || JSON.stringify(current[key]) !== JSON.stringify(saved[key])) diff[key] = current[key]
+        }
         return diff
     }
 
-    // show popup if there's unsaved changes
-    function checkUnsavedChanges() {
-        if (!lastSavedData) return
-        if (hasUnsavedChanges()) $('#unsavedWarning').addClass('activeWarning')
-        else $('#unsavedWarning').removeClass('activeWarning')
+    function renderSaveStatus(message, visible, disabled) {
+        clearTimeout(savedTimer)
+        $('#unsavedWarning').toggleClass('activeWarning', visible)
+        $('#saveChanges').prop('disabled', disabled).attr('aria-busy', String(saving))
+        if ($('#saveStatus').text() !== message) $('#saveStatus').text(message)
     }
+
+    function checkUnsavedChanges() {
+        if (!lastSavedData || saving) return
+        const dirty = hasUnsavedChanges()
+        renderSaveStatus(dirty ? 'Cambios pendientes' : '', dirty, !dirty)
+    }
+
+    window.addEventListener('beforeunload', event => {
+        if (!saving && !hasUnsavedChanges()) return
+        event.preventDefault()
+        event.returnValue = true
+    })
 
     function validateEmbedJSON() {
         try { 
-            let jsonTest = JSON.parse($('#lvlUpEmbed').val()).embeds[0]
-            if (Array.isArray(jsonTest) || typeof jsonTest != "object") return false
-            else return true
+            const embed = JSON.parse($('#lvlUpEmbed').val()).embeds[0]
+            return !!embed && typeof embed == "object" && !Array.isArray(embed)
         }
         catch(e) { return false }
     }
 
-    $('[saveName]').change(checkUnsavedChanges)
+    $('[saveName]').on('input change', checkUnsavedChanges)
 
     $(document).on("input blur", 'input[type=number], .numberinput', function(e) {
         
         let isInput = e.target.nodeName == "INPUT"
         let rawVal = isInput ? $(this).val() : $(this).text()
+        if (!isInput) rawVal = rawVal.trim().replace(/x$/, '').replace(',', '.')
         let val = Number(rawVal)
+        // Texto no numérico en una celda: el control de la tabla restaura el valor anterior
+        if (!isInput && Number.isNaN(val)) return $(this).toggleClass('red', e.type == "input")
         let min = Number($(this).attr('min'))
         let max = Number($(this).attr('max'))
         let dec = Number($(this).attr('decimals') || 0)
@@ -1759,7 +1856,18 @@
             if (isNaN(def) && cleanVal === "") return
             let rounded = +cleanVal.toFixed(dec)
             isInput ? $(this).val(rounded) : $(this).text(rounded)
+            if ($(this).is('[saveName]')) checkUnsavedChanges()
         }
+    })
+
+    $(document).on('keydown', '.numberinput', function(e) {
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        const id = ['roleID', 'channelID'].find(a => this.hasAttribute(a))
+        const cell = `.${this.classList[0]}[${id}="${this.getAttribute(id)}"]`
+        $(this).trigger('blur')
+        // Después de la posible reconstrucción de la tabla, volver a la misma celda
+        setTimeout(() => $(cell).trigger('focus'))
     })
 
     $(document).on("input blur", 'input[type=checkbox][linked]', function(e) {
@@ -1773,51 +1881,75 @@
     let requestInProgress = false
 
     $('#saveChanges').click(function() {
-        if (requestInProgress || $('#unsavedWarning.activeWarning').length < 1) return
-        let lvlEmbedEnabled = $('#toggleLvlUpEmbed').prop('checked')
-        if (lvlEmbedEnabled && !validateEmbedJSON()) return alert("¡Datos del embed de subida de nivel no válidos! Corrígelos o elimínalos antes de guardar.")
-        else requestInProgress = true
-        $('#saveChanges').html("...")
-        let savejson = compareSaveJSON()
-        if (savejson["levelUp.message"] && !savejson["levelUp.embed"]) savejson["levelUp.embed"] = lvlEmbedEnabled
+        if (requestInProgress || !hasUnsavedChanges()) return
+        const lvlEmbedEnabled = $('#toggleLvlUpEmbed').prop('checked')
+
+        // Las tablas se editan por referencia. Confirmar solo la copia enviada.
+        const snapshot = JSON.stringify(generateSaveJSON())
+        const submitted = JSON.parse(snapshot)
+        const changes = compareSaveJSON(submitted)
+        // Un embed ya activo puede dejarse vacío; al activar el modo debe ser válido
+        if (lvlEmbedEnabled && !validateEmbedJSON() && ($('#lvlUpEmbed').val().trim() || !JSON.parse(lastSavedData)['levelUp.embed'])) {
+            return alert("¡Datos del embed de subida de nivel no válidos! Corrígelos antes de guardar o desactiva el modo embed.")
+        }
+        if (changes["levelUp.message"]?.length > 6000) return alert("El mensaje de subida de nivel supera los 6000 caracteres. Acórtalo antes de guardar.")
+        if (changes["levelUp.message"] && !changes["levelUp.embed"]) changes["levelUp.embed"] = lvlEmbedEnabled
+        requestInProgress = saving = true
+        renderSaveStatus('Guardando…', true, true)
+
+        function saveFailed(message, uncertain) {
+            requestInProgress = saving = false
+            if (uncertain) Object.keys(changes).forEach(key => unconfirmedKeys.add(key))
+            if (hasUnsavedChanges()) renderSaveStatus(message, true, false)
+            else checkUnsavedChanges()
+        }
+
         $.ajax({
-            url: "/api/settings", type: "post",
-            data: JSON.stringify(Object.assign(savejson, {guildID})),
-            headers: { 'Content-Type': 'application/json'}
+            url: "/api/settings", type: "post", timeout: 25000,
+            data: JSON.stringify({ ...changes, guildID }),
+            headers: { 'Content-Type': 'application/json' }
         })
-        .done(function(res) {
-            requestInProgress = false
-            $('#saveChanges').html("Guardar")
-            let newSave = generateSaveJSON()
+        .done(function(response) {
+            if (response !== 'cool and good') return saveFailed('Guardado sin confirmar. Reintenta.', true)
+            requestInProgress = saving = false
+            unconfirmedKeys.clear()
+            lastSavedData = snapshot
             lastUpdated = Date.now()
-            updateHomeInfo(newSave)
-            lastSavedData = JSON.stringify(newSave)
-            $('#unsavedWarning').removeClass('activeWarning')
+            if (hasUnsavedChanges()) renderSaveStatus('Quedan cambios pendientes', true, false)
+            else {
+                renderSaveStatus('Cambios guardados', true, true)
+                savedTimer = setTimeout(checkUnsavedChanges, 2200)
+            }
+            updateHomeInfo(submitted)
         })
-        .fail(function (e) {
-            requestInProgress = false
-            $('#saveChanges').html("Guardar")
-            alert(`¡Error! ${e.responseText}`);
-            console.error(e)
+        .fail(function(xhr, reason) {
+            if (reason === 'timeout') return saveFailed('Tiempo agotado. Reintenta.', true)
+            if (!xhr.status) return saveFailed('Revisa la conexión y reintenta.', true)
+            if (['invalidMessage', 'invalidCollection'].includes(xhr.responseJSON?.code)) return saveFailed(xhr.responseJSON.message, false)
+            const accessError = ['login', 'noPerms'].includes(xhr.responseJSON?.code)
+            if (accessError || [401, 403].includes(xhr.status)) return saveFailed('Revisa tu sesión y permisos.', false)
+            saveFailed('No se pudo guardar. Reintenta.', xhr.status >= 500)
         })
     })
 
     $('#resetSettings').click(function() {
         if (requestInProgress) return
-        else if (!confirm("¡Última oportunidad! ¿Seguro que quieres restablecer todos los ajustes?")) return
+        else if (!confirm("¿Restablecer todos los ajustes y descartar los cambios pendientes?")) return
+        const beforeReset = JSON.stringify(generateSaveJSON())
         requestInProgress = true
         $.ajax({
-            url: "/api/settings", type: "post",
+            url: "/api/settings", type: "post", timeout: 25000,
             data: JSON.stringify({guildID, resetSettings: true}),
             headers: { 'Content-Type': 'application/json'}
         })
         .done(function(res) {
+            if (beforeReset === JSON.stringify(generateSaveJSON())) lastSavedData = undefined
             requestInProgress = false
             window.location.reload()
         })
         .fail(function (e) {
             requestInProgress = false
-            alert(`¡Error! ${e.responseText}`);
+            alert('No se pudo confirmar el reinicio. Comprueba los datos antes de volver a intentarlo.')
             console.error(e)
         })
     })
@@ -1839,35 +1971,44 @@
         })
         .fail(function (e) {
             requestInProgress = false
-            alert(`¡Error! ${e.responseText}`);
+            alert('No se pudo confirmar el reinicio. Comprueba los datos antes de volver a intentarlo.')
             console.error(e)
         })
     })
 
-    $('.exportXP').click(function() {
-        if (requestInProgress) return
-        else requestInProgress = true
-        let format = $(this).attr("format")
-
-        fetch(`/api/xp?format=${format}`).then(res => {
-            if (!res.ok) {
-                requestInProgress = false
-                return res.json().then(e => { alert(`¡Error! ${e.message}`); }).catch(() => { alert("¡Error!") })
-            }
-            requestInProgress = false
-            res.blob().then(blob => {
-                let downloader = document.createElement('a');
-                downloader.href = URL.createObjectURL(blob)
-                downloader.dataset.downloadurl = ['text/txt', downloader.download, downloader.href].join(':');
-                downloader.style.display = "none"; downloader.download = `${serverName}.${format == "everything" ? "json" : format}`
-                downloader.target = "_blank"; document.body.appendChild(downloader);
-                downloader.click(); document.body.removeChild(downloader);
+    $('.exportXP').click(async function() {
+        if (requestInProgress) return $('#exportStatus').text('Espera a que termine la operación en curso.')
+        requestInProgress = true
+        const format = $(this).attr('format')
+        const controls = $('.exportXP').prop('disabled', true)
+        const status = $('#exportStatus').text('Preparando la descarga…')
+        try {
+            const response = await fetch('/api/xp?format=' + format, {
+                cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30000)
             })
-        }).catch((e) => {
+            if (!response.ok) {
+                status.text('No se pudo exportar. Comprueba tu sesión y tus permisos.')
+                return
+            }
+            const blob = await response.blob()
+            const link = document.createElement('a')
+            link.href = URL.createObjectURL(blob)
+            link.download = serverName + '.' + (format === 'everything' ? 'json' : format)
+            link.hidden = true
+            document.body.appendChild(link)
+            try {
+                link.click()
+                status.text(hasUnsavedChanges() ? 'Descarga iniciada. Los cambios sin guardar no se incluyen.' : 'Descarga iniciada.')
+            } finally {
+                link.remove()
+                setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+            }
+        } catch {
+            status.text('La descarga se interrumpió. Comprueba la conexión y vuelve a intentarlo.')
+        } finally {
             requestInProgress = false
-            alert(`¡Error! ${e.responseText}`);
-            console.error(e)
-        })
+            controls.prop('disabled', false)
+        }
     })
 
     $('#sendExample').click(function() {
@@ -1939,7 +2080,7 @@
                 })
                 .fail(function (e) {
                     requestInProgress = false
-                    alert("¡Algo salió mal al intentar podar!\n" + e.message)
+                    alert("No se pudo confirmar la poda. Comprueba los datos antes de repetirla.\n" + requestError(e))
                     console.error(e)
                 })
 
@@ -1948,7 +2089,7 @@
         .fail(function (e) {
             requestInProgress = false
             setTimeout(() => { $('#confirmPrune').prop('disabled', false) }, 1000);
-            alert("¡Algo salió mal al comprobar el número a podar!\n" + e.message)
+            alert("¡Algo salió mal al comprobar el número a podar!\n" + requestError(e))
             console.error(e)
         })
     })
@@ -1968,6 +2109,22 @@
         })
     }
 
+    // La descarga .json es una lista [{id, xp}]; la importación espera {users: {id: {xp}}}
+    function normalizeImportData(data) {
+        if (!data || typeof data != "object") return null
+        if (!Array.isArray(data)) return data
+        const users = {}
+        for (const item of data) {
+            if (!item || typeof item.id !== "string" || Object.hasOwn(users, item.id) || !/^\d{16,20}$/.test(item.id) || !Number.isFinite(item.xp) || item.xp < 0) return null
+            users[item.id] = { xp: item.xp }
+        }
+        return data.length ? { users } : null
+    }
+
+    function requestError(xhr) {
+        return xhr.responseJSON?.message || (xhr.status ? `Error del servidor (${xhr.status})` : "Se perdió la conexión")
+    }
+
     let failedImports = []
     $('#confirmBotImport').click(async function() {
         if (requestInProgress) return
@@ -1981,10 +2138,16 @@
         let jsonData;
         if (importBot == "json") {
             let jsonfile = $('#importJSONFile').prop('files')[0]
-            if (!jsonfile) return alert("¡No se ha subido ningún archivo .json!")
+            if (!jsonfile) return alert("Selecciona un archivo JSON para importar.")
+            if (jsonfile.size > 20 * 1024 * 1024) return alert("El archivo supera el límite de 20 MB.")
+            requestInProgress = true
             jsonData = await readJSONFile(jsonfile).catch(() => null)
+            requestInProgress = false
+            if (hasUnsavedChanges()) return alert("Guarda los cambios antes de importar.")
+            const xpOnly = Array.isArray(jsonData)
+            jsonData = normalizeImportData(jsonData)
             if (!jsonData) return alert("¡No se pudo procesar ese archivo! ¿Seguro que es un archivo .json válido?")
-            if (Array.isArray(jsonData) && jsonData[0] && jsonData[0].xp && !confirm("Este archivo .json solo contiene datos de XP - no se modificará ningún ajuste. ¿Te parece bien?")) return
+            if (xpOnly && !confirm(`Se actualizará la XP de ${Object.keys(jsonData.users).length} miembros. Los ajustes y el resto de sus estadísticas se conservarán. ¿Continuar?`)) return
         }
 
         if (!importGroup.length) return alert("¿¡Bot no válido!?")
@@ -2005,7 +2168,7 @@
         if (jsonData) importData.jsonData = jsonData
 
         $.ajax({
-            url: "/api/importfrombot", type: "post",
+            url: "/api/importfrombot", type: "post", timeout: 70000,
             data: JSON.stringify(importData),
             headers: { 'Content-Type': 'application/json'}
         })
@@ -2030,7 +2193,7 @@
                 }
             }
             else {
-                alert("¡Error al intentar importar los datos!\n" + e.message)
+                alert("No se pudo confirmar la importación. Comprueba los datos antes de repetirla.\n" + requestError(e))
             }
             console.error(e)
         })
