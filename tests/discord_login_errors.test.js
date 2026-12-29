@@ -51,3 +51,25 @@ test('discord-login protege Referrer-Policy en /discord y maneja caídas de Disc
         assert.match(body, /role="alert"/)
     }
 })
+
+test('Un visitante no puede agotar los accesos pendientes de los demás', async t => {
+    const app = express()
+    registerDiscordLogin(app, {
+        siteURL: 'http://127.0.0.1', clientId: 'id', clientSecret: 'fixture',
+        storeAuthToken() {}, maxPending: 5, maxPerMinute: 3
+    })
+    const server = app.listen(0, '127.0.0.1')
+    t.after(() => server.close())
+    await once(server, 'listening')
+    const open = ip => fetch(`http://127.0.0.1:${server.address().port}/discord`, {
+        redirect: 'manual', headers: { 'X-Real-IP': ip, Accept: 'text/html' }
+    })
+    for (let i = 0; i < 3; i++) assert.equal((await open('203.0.113.1')).status, 302)
+    for (let i = 0; i < 4; i++) {
+        const blocked = await open('203.0.113.1')
+        assert.equal(blocked.status, 429)
+        assert.ok(Number(blocked.headers.get('retry-after')) > 0)
+        assert.match(await blocked.text(), /Reintentar/)
+    }
+    assert.equal((await open('203.0.113.2')).status, 302)
+})

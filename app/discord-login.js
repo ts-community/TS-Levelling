@@ -1,5 +1,6 @@
 const { randomBytes, createHash } = require('node:crypto')
 const { parse } = require('cookie')
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit')
 
 const lifetime = 10 * 60 * 1000
 const nonce = () => randomBytes(32).toString('base64url')
@@ -64,11 +65,11 @@ function sendRedirect(res, location, { title, heading, message, linkLabel, role 
     })
 }
 
-function sendBusy(res, { retryAfter, retryPath }) {
+function sendBusy(res, { retryAfter, retryPath, status = 503 }) {
     const title = 'Inicio de sesión ocupado — TSCommunity'
     const heading = 'Inicio de sesión temporalmente ocupado'
     const message = 'Hay demasiados intentos de inicio de sesión con Discord activos ahora mismo. Inténtalo de nuevo en unos instantes.'
-    res.status(503).set('Retry-After', String(retryAfter))
+    res.status(status).set('Retry-After', String(retryAfter))
     return res.format({
         html: () => res.type('html').send(renderNotice({
             title, heading, message, role: 'alert',
@@ -82,7 +83,7 @@ function sendBusy(res, { retryAfter, retryPath }) {
     })
 }
 
-function registerDiscordLogin(app, { siteURL, clientId, clientSecret, storeAuthToken, request = fetch, now = Date.now, maxPending = 5000 }) {
+function registerDiscordLogin(app, { siteURL, clientId, clientSecret, storeAuthToken, request = fetch, now = Date.now, maxPending = 5000, maxPerMinute = 30 }) {
     const site = new URL(siteURL)
     const baseURL = siteURL.replace(/\/+$/, '')
     const redirect_uri = baseURL + '/auth'
@@ -92,7 +93,18 @@ function registerDiscordLogin(app, { siteURL, clientId, clientSecret, storeAuthT
     const sameHost = req => (req.hostname || '').toLowerCase() === site.hostname
     const pending = new Map()
 
-    app.get('/discord', (req, res) => {
+    // Por visitante: uno solo no puede agotar los intentos pendientes de todos.
+    // nginx fija X-Real-IP y es el único que llega a este puerto.
+    const loginLimit = rateLimit({
+        windowMs: 60 * 1000, limit: maxPerMinute, standardHeaders: 'draft-7', legacyHeaders: false,
+        keyGenerator: req => ipKeyGenerator(req.get('X-Real-IP') || req.ip || 'desconocida'),
+        handler(req, res) {
+            res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
+            return sendBusy(res, { status: 429, retryAfter: 60, retryPath: '/discord' })
+        }
+    })
+
+    app.get('/discord', loginLimit, (req, res) => {
         res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
         const next = safeNext(req.query.next)
         const query = next ? '?next=' + encodeURIComponent(next) : ''
@@ -140,7 +152,7 @@ function registerDiscordLogin(app, { siteURL, clientId, clientSecret, storeAuthT
         message: 'No pudimos verificar tu sesión con Discord. Volviendo al inicio.'
     }) => sendRedirect(res, '/', { ...notice, linkLabel: 'Volver al inicio', role: 'alert' })
 
-    app.get('/auth', async (req, res) => {
+    app.get('/auth', loginLimit, async (req, res) => {
         res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
         const { state, code, error, iss } = req.query
         const attempt = pending.get(state)
