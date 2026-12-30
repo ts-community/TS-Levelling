@@ -9,7 +9,7 @@ const {
     TextDisplayBuilder,
 } = require("discord.js")
 const Drops = require("./Drops.js")
-const { STAFF_ROLE_IDS, STAFF_CANDIDATE_ROLE_IDS, STAFF_CANDIDATE_ROLES } = require("../config/staff.js")
+const { STAFF_ROLE_IDS, STAFF_TRIAL_ROLE_ID, STAFF_CANDIDATE_ROLE_IDS, STAFF_CANDIDATE_ROLES } = require("../config/staff.js")
 const StaffMonthlyVoteApi = require("./StaffMonthlyVoteApi.js")
 
 const MAIN_GUILD_ID = Drops.MAIN_GUILD_ID
@@ -236,7 +236,7 @@ function buildStaffCandidates(server, members, period) {
             label: truncatePollText(member.displayName || member.user?.username || member.id),
             name: member.displayName || member.user?.globalName || member.user?.username || String(member.id),
             avatarUrl: typeof member.displayAvatarURL === "function"
-                ? member.displayAvatarURL({ extension: "png", size: 128 })
+                ? member.displayAvatarURL({ extension: "png", forceStatic: true, size: 128 })
                 : "",
             role: STAFF_CANDIDATE_ROLES[roleId],
             joinedTimestamp: Number(member.joinedTimestamp) || 0,
@@ -264,15 +264,20 @@ function buildStaffCandidates(server, members, period) {
     })
 }
 
+// Staff en Pruebas no vota, salvo que tenga además otro rango.
+function canVoteStaff(member) {
+    return Boolean(member?.roles?.cache?.some(role => role.id !== STAFF_TRIAL_ROLE_ID && STAFF_ROLE_IDS.includes(role.id)))
+}
+
 function buildStaffVoters(members) {
     const source = members?.values ? [...members.values()] : []
     return source
-        .filter(member => member?.id && !member.user?.bot && hasStaffRole(member))
+        .filter(member => member?.id && !member.user?.bot && canVoteStaff(member))
         .map(member => ({
             id: String(member.id),
             name: member.displayName || member.user?.globalName || member.user?.username || String(member.id),
             avatarUrl: typeof member.displayAvatarURL === "function"
-                ? member.displayAvatarURL({ extension: "png", size: 128 })
+                ? member.displayAvatarURL({ extension: "png", forceStatic: true, size: 128 })
                 : "",
         }))
         .sort((a, b) => a.name.localeCompare(b.name, "es"))
