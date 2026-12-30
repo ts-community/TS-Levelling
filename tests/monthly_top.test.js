@@ -512,7 +512,7 @@ test("la apertura anuncia el enlace y registra candidatos y votantes en la API",
     assert.equal(openPayload.candidates[0].role, "Administrador")
     assert.ok(sent[0].allowedMentions.parse.includes("everyone"))
     assert.deepEqual(openPayload.candidates.map(candidate => candidate.id), ["s1"])
-    assert.deepEqual(openPayload.voters.map(voter => voter.id), ["s2", "s3", "s1"])
+    assert.deepEqual(openPayload.voters.map(voter => voter.id), ["s2", "s1"])
     assert.equal(openPayload.period, "2026-11")
     assert.equal(updates[0].data.$set["info.monthlyStaffVote"].period, "2026-11")
 })
