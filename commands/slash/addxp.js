@@ -65,16 +65,23 @@ async runInner(client, int, tools) {
     if (newXP != xp) newLevel = tools.getLevel(newXP, db.settings)
     else if (newLevel != level) newXP = tools.xpForLevel(newLevel, db.settings)
 
+    let rolesSynced = Promise.resolve()
     let syncMode = db.settings.rewardSyncing.sync
     if (syncMode == "xp" || (syncMode == "level" && newLevel != level) || (newLevel > level)) { 
         let roleCheck = tools.checkLevelRoles(int.guild.roles.cache, member.roles.cache, newLevel, db.settings.rewards, null, level)
-        tools.syncLevelRoles(member, roleCheck).catch(() => {})
+        rolesSynced = tools.syncLevelRoles(member, roleCheck).catch(() => {})
     }
-    // El hito no espera al próximo mensaje del usuario.
-    tools.ensureMilestoneRole(int.guild, member).catch(() => {})
+    // El hito no espera al próximo mensaje del usuario, pero sí a los roles de
+    // nivel: esa sincronización fija la lista entera y podría quitarlo.
+    rolesSynced.then(() => tools.ensureMilestoneRole(int.guild, member)).catch(() => {})
     let xpDiff = newXP - xp
 
-    client.db.update(int.guild.id, { $set: { [`users.${user.id}.xp`]: newXP } }).then(async () => {
+    // Se devuelve la promesa para que el candado del usuario dure hasta que esté
+    // guardado. Al añadir se incrementa, así no se pisa la XP que llegue a la vez
+    // por otra vía (un drop, un récord); fijar un valor sí lo sustituye.
+    const xpPath = `users.${user.id}.xp`
+    const xpUpdate = operation == "add_xp" ? { $inc: { [xpPath]: xpDiff } } : { $set: { [xpPath]: newXP } }
+    return client.db.update(int.guild.id, xpUpdate).then(async () => {
         int.editReply(`${newXP > xp ? "⏫" : "⏬"} ¡${user.displayName} ahora tiene **${tools.commafy(newXP)}** de XP${newLevel != level ? ` y es **nivel ${newLevel}**` : ""}! (antes ${tools.commafy(xp)}, ${xpDiff >= 0 ? "+" : ""}${tools.commafy(xpDiff)})`)
 
         let pseudoMessage = {

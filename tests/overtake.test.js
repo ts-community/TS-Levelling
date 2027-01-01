@@ -384,9 +384,10 @@ function makeAddXpHarness(users, settings, xpAmount = 100) {
     const client = {
         db: {
             update: (id, data) => {
-                const xpPath = Object.keys(data.$set || {})[0]
+                const [[xpPath, value]] = Object.entries(data.$set || data.$inc)
                 const userId = xpPath.split(".")[1]
-                doc.users[userId] = { ...(doc.users[userId] || {}), xp: data.$set[xpPath] }
+                const old = doc.users[userId] || {}
+                doc.users[userId] = { ...old, xp: data.$set ? value : (old.xp || 0) + value }
                 return Promise.resolve()
             },
         },
@@ -427,4 +428,32 @@ test("overtake: /addxp no-Pro que adelanta no envia", async () => {
         100,
     )
     assert.equal(await h.run(), 0)
+})
+
+test("/addxp: dos usos simultáneos sobre el mismo miembro suman los dos", async () => {
+    const settings = lbSettings({ levelUp: { enabled: false } })
+    const doc = { settings, users: { u1: { xp: 100 } } }
+    const user = { id: "u1", displayName: "Uno" }
+    const member = { user, roles: { cache: new Map() } }
+    const replies = []
+    const int = {
+        guild: { id: "g-lock", roles: { cache: new Map() } }, channel: { id: "c1" }, member: {},
+        options: { get: name => name === "member" ? { member } : name === "xp" ? { value: 10 } : undefined },
+        deferReply: async () => {}, editReply: async text => { replies.push(text) },
+    }
+    const wait = () => new Promise(r => setTimeout(r, 15))
+    const tools = {
+        fetchSettings: async () => deepClone(doc), canManageServer: () => true,
+        getLevel: (...a) => Tools.global.getLevel(...a), clamp: (...a) => Tools.global.clamp(...a),
+        commafy: String, checkLevelRoles: () => ({}), syncLevelRoles: async () => {},
+        ensureMilestoneRole: async () => {}, warn: text => assert.fail(text),
+    }
+    const client = { db: { update: async (id, { $inc }) => {
+        await wait()
+        doc.users.u1.xp += $inc["users.u1.xp"]
+    } } }
+    await Promise.all([AddXp.run(client, int, tools), AddXp.run(client, int, tools)])
+    assert.equal(doc.users.u1.xp, 120)
+    assert.match(replies[1], /120/)
+    assert.match(replies[1], /antes 110/)
 })
