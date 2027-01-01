@@ -391,3 +391,11 @@ test("ensureMilestoneRole gives the milestone once and never throws", async () =
         false, "fallo de permisos no lanza",
     )
 })
+
+test("la clasificación incluye a quien tiene justo la XP del nivel mínimo", () => {
+    const min = { ...settings, leaderboard: { minLevel: 2 } }
+    const need = tools.xpForLevel(2, min)
+    const users = { justo: { xp: need }, menos: { xp: need - 1 }, mas: { xp: need + 1 }, oculto: { xp: need + 5, hidden: true } }
+    assert.deepEqual(tools.getLeaderboard(users, min).map(u => u.id), ["mas", "justo"])
+    assert.deepEqual(tools.getLeaderboard({ a: { xp: 0 }, b: { xp: 1 } }, { ...settings, leaderboard: { minLevel: 0 } }).map(u => u.id), ["b"])
+})

@@ -465,13 +465,13 @@ class Tools {
         }
 
         // leaderboard global filtrado+ordenado (misma regla en /rank, /top y level up):
-        // usuarios no ocultos por encima del XP minimo, de mayor a menor XP
+        // usuarios no ocultos con al menos el XP minimo, de mayor a menor XP
         this.getLeaderboard = function(users, settings) {
             const minLeaderboardXP = settings.leaderboard?.minLevel > 1
                 ? this.xpForLevel(settings.leaderboard.minLevel, settings)
                 : 0
             return this.xpObjToArray(users || {})
-                .filter(u => !u.hidden && (u.xp || 0) > minLeaderboardXP)
+                .filter(u => !u.hidden && u.xp > 0 && u.xp >= minLeaderboardXP)
                 .sort((a, b) => (b.xp || 0) - (a.xp || 0))
         }
 

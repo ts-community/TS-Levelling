@@ -1332,7 +1332,7 @@ app.get("/api/leaderboard/:id", cors(), async function(req, res) {
         }
     }
     if (singleUser) xpArray = xpArray.filter(x => x.id == singleUser)
-    if (minLeaderboardXP > 0) xpArray = xpArray.filter(x => x.xp > minLeaderboardXP)
+    if (minLeaderboardXP > 0) xpArray = xpArray.filter(x => x.xp >= minLeaderboardXP)
     if (req.query.expand !== "1" && settings.leaderboard.maxEntries > 0) xpArray = xpArray.slice(0, settings.leaderboard.maxEntries)
 
     const { pageSize, pageCount, page, start, end } = require("./classes/LeaderboardPage")(xpArray.length, req.query)

@@ -619,7 +619,7 @@ async run(client, int, tools) {
     }
     const buildRankings = isMonthly => userEntries
         .map(entry => ({ entry, value: isMonthly ? tools.getMonthlyXP(entry, info) : Number(entry.xp) || 0 }))
-        .filter(({ entry, value }) => hasLeaderboardLevel(entry) && !entry.hidden && value > (isMonthly ? 0 : minLeaderboardXP))
+        .filter(({ entry, value }) => hasLeaderboardLevel(entry) && !entry.hidden && value > 0 && value >= (isMonthly ? 0 : minLeaderboardXP))
         .sort((a, b) => isMonthly
             ? b.value - a.value
                 || tools.getMonthlyMessages(b.entry, info) - tools.getMonthlyMessages(a.entry, info)
