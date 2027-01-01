@@ -373,10 +373,12 @@ async function grantRecordInner(client, guild, resolvedGuildId, userId, found, t
     const threshold = tier.threshold
 
     const fresh = await client.db.fetch(resolvedGuildId, ["settings", `users.${String(userId)}`]).exec().catch(() => null)
-    if (fresh?.users?.[String(userId)]?.records?.[key]) return null
+    // Sin leer la ficha no se sabe si ya lo tenía ni de qué periodo es su XP:
+    // no se concede ahora y se volverá a intentar con el próximo evento.
+    if (!fresh || fresh.users?.[String(userId)]?.records?.[key]) return null
 
-    const settings = fresh?.settings
-    const beforeUser = fresh?.users?.[String(userId)] || {}
+    const settings = fresh.settings
+    const beforeUser = fresh.users?.[String(userId)] || {}
     const oldXP = Number(beforeUser.xp) || 0
     const oldLevel = settings ? Tools.global.getLevel(oldXP, settings) : 0
 
@@ -400,10 +402,14 @@ async function grantRecordInner(client, guild, resolvedGuildId, userId, found, t
             if (dailyStale) {
                 updates.$set[`users.${userId}.dailyXP`] = tier.xp
                 updates.$set[`users.${userId}.dailyPeriod`] = today
+                // Al sellar el periodo nuevo, los mensajes del anterior también
+                // se reinician: si no, pasarían a contar como de hoy.
+                if (beforeUser.dailyMessages) updates.$set[`users.${userId}.dailyMessages`] = 0
             }
             if (monthlyStale) {
                 updates.$set[`users.${userId}.monthlyXP`] = tier.xp
                 updates.$set[`users.${userId}.monthlyPeriod`] = month
+                if (beforeUser.monthlyMessages) updates.$set[`users.${userId}.monthlyMessages`] = 0
             }
         } catch {}
         updates.$inc = {
@@ -412,7 +418,18 @@ async function grantRecordInner(client, guild, resolvedGuildId, userId, found, t
             ...(!dailyStale ? { [`users.${userId}.dailyXP`]: tier.xp } : {}),
         }
     }
-    await client.db.update(resolvedGuildId, updates).exec().catch(() => null)
+    try {
+        if (client.db.model) {
+            // Solo si aún no lo tiene: ni otro proceso ni otro evento lo repiten
+            const result = await client.db.model.collection.updateOne(
+                { _id: resolvedGuildId, [`users.${userId}.records.${key}`]: { $ne: true } }, updates)
+            if (!result.matchedCount) return null
+        } else await client.db.update(resolvedGuildId, updates).exec()
+    } catch (error) {
+        // Sin guardar no hay récord: ni rol ni anuncio.
+        console.error("[records] No se pudo guardar", key, userId, error.message)
+        return null
+    }
 
     const after = await client.db.fetch(resolvedGuildId, [`users.${String(userId)}`]).exec().catch(() => null)
     const afterUser = after?.users?.[String(userId)] || {}

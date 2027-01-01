@@ -400,3 +400,30 @@ test('concurrent coin syncs make one request and release their lock after failur
         else process.env.UNBELIEVABOAT_TOKEN = oldToken
     }
 })
+
+test("si el récord no se guarda, no se entrega ni se anuncia, y se puede reintentar", async t => {
+    t.mock.method(console, "error", () => {})
+    const doc = { _id: "g1", users: { u1: { xp: 0 } }, settings: testSettings() }
+    const client = fakeClient(doc)
+    const { update, fetch } = client.db
+    client.db.update = () => ({ exec: async () => { throw new Error("mongo caído") } })
+    assert.equal(await tracker.grantRecord(client, null, "g1", "u1", "messages", 10), null)
+    client.db.update = update
+    client.db.fetch = () => ({ exec: async () => { throw new Error("mongo caído") } })
+    assert.equal(await tracker.grantRecord(client, null, "g1", "u1", "messages", 10), null)
+    assert.equal(doc.users.u1.xp, 0)
+    client.db.fetch = fetch
+    assert.ok(await tracker.grantRecord(client, null, "g1", "u1", "messages", 10))
+})
+
+test("un récord al empezar el mes no arrastra los mensajes del mes anterior", async () => {
+    const doc = { _id: "g1", settings: testSettings(), users: { u1: {
+        xp: 100, messages: 900, monthlyMessages: 800, monthlyXP: 5000, monthlyPeriod: "2020-01", dailyMessages: 30, dailyXP: 90, dailyPeriod: "2020-01-31",
+    } } }
+    assert.ok(await tracker.grantRecord(fakeClient(doc), null, "g1", "u1", "messages", 10))
+    const { u1 } = doc.users
+    assert.equal(u1.monthlyMessages, 0)
+    assert.equal(u1.dailyMessages, 0)
+    assert.equal(u1.messages, 900, "el total no cambia")
+    assert.equal(u1.monthlyXP, u1.xp - 100, "solo la XP del récord")
+})
