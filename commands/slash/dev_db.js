@@ -20,20 +20,20 @@ async run(client, int, tools) {
 
     let guildID = providedGuild?.value || int.guild.id
     let db = await client.db.fetch(guildID)
-    if (!db) return int.reply("No data!")
+    if (!db) return int.reply({ content: "No data!", ephemeral: true })
 
     let cleanDB = { _id: db._id, settings: db.settings || {}, users: db.users || {} }
 
     if (!propertyName) {
         let uniqueMembers = Object.keys(cleanDB.users).length
         if (uniqueMembers > 16) cleanDB.users = `(${uniqueMembers} entries)`
-        return int.reply(util.inspect(cleanDB))
+        return int.reply({ content: tools.limitLength(util.inspect(cleanDB), 1900), ephemeral: true })
     }
 
     else if (!newValue) {
-        Promise.resolve().then(() => eval(`db.${propertyName.value}`)) // lmao
-        .then(x => int.reply(tools.limitLength(util.inspect(x), 1900)))
-        .catch(e => int.reply(`**Error:** ${e.message}`))
+        Promise.resolve().then(() => propertyName.value.split(".").reduce((obj, key) => obj?.[key], db))
+        .then(x => int.reply({ content: tools.limitLength(util.inspect(x), 1900), ephemeral: true }))
+        .catch(e => int.reply({ content: `**Error:** ${e.message}`, ephemeral: true }))
     }
 
     else {
@@ -41,7 +41,7 @@ async run(client, int, tools) {
         try { val = JSON.parse(newValue.value) }
         catch(e) { newValue.value }
 
-        let confirmMsg = { content: `Click to update **${propertyName.value}** to: [${typeof val}] ${tools.limitLength(JSON.stringify(val), 256)}` }
+        let confirmMsg = { ephemeral: true, content: `Click to update **${propertyName.value}** to: [${typeof val}] ${tools.limitLength(JSON.stringify(val), 256)}` }
         tools.createConfirmationButtons({
             message: confirmMsg, buttons: "Update!", secs: 30, timeoutMessage: "Update cancelled",
             onClick: function(confirmed, msg, b) {
