@@ -775,6 +775,25 @@ function roleClaimReason(e) {
     return "api-error"
 }
 
+// Un fallo sin respuesta (timeout, red, pasarela) no aclara si UnbelievaBoat
+// llegó a aplicar el cambio. En ese caso no se puede dejar reintentar: se
+// podría entregar dos veces.
+function isUncertainDelivery(e) {
+    if (e?.uncertain) return true
+    if (e?.code === "item-unavailable") return false
+    return !/^(boat|role|guild|member)-(?!50[24]$)/.test(String(e?.message || ""))
+}
+
+function flagUncertain(fn) {
+    return async (...args) => {
+        try { return await fn(...args) }
+        catch (e) {
+            if (e && typeof e === "object" && isUncertainDelivery(e)) e.uncertain = true
+            throw e
+        }
+    }
+}
+
 // Concede todos los premios externos de un pack en orden (monedas, rol,
 // objetos). Si algo falla, compensa lo ya dado y devuelve el motivo.
 async function grantBundlePrizes(client, guildId, userId, code, prizes, deps) {
@@ -799,42 +818,48 @@ async function grantBundlePrizes(client, guildId, userId, code, prizes, deps) {
             }
         }
     } catch (e) {
-        await revertBundlePrizes(client, guildId, userId, code, given, deps)
-        return { ok: false, reason: roleClaimReason(e) }
+        const reverted = await revertBundlePrizes(client, guildId, userId, code, given, deps)
+        return { ok: false, reason: roleClaimReason(e), uncertain: e?.uncertain === true || !reverted }
     }
     return { ok: true, given }
 }
 
+// Devuelve false si algo no se ha podido deshacer (hay que revisarlo a mano).
 async function revertBundlePrizes(client, guildId, userId, code, given, deps) {
     const { addCoins, revokeRole, removeItem } = deps
-    if (given.coins) {
-        try { await addCoins(guildId, userId, -given.coins, `Reembolso drop ${code}`) } catch {}
+    const undo = []
+    if (given.coins) undo.push(() => addCoins(guildId, userId, -given.coins, `Reembolso drop ${code}`))
+    if (given.roleId) undo.push(() => revokeRole(client, guildId, userId, given.roleId))
+    for (const it of given.items) undo.push(() => removeItem(guildId, userId, it.id, it.qty))
+    for (const delivery of [...(given.store || [])].reverse()) undo.push(() => delivery.revert())
+    let reverted = true
+    for (const step of undo) {
+        try { await step() } catch (error) {
+            reverted = false
+            console.error('[drops:rollback]', code, userId, error.message)
+        }
     }
-    if (given.roleId) {
-        try { await revokeRole(client, guildId, userId, given.roleId) } catch {}
-    }
-    for (const it of given.items) {
-        try { await removeItem(guildId, userId, it.id, it.qty) } catch {}
-    }
-    for (const delivery of [...(given.store || [])].reverse()) {
-        try { await delivery.revert() } catch (error) { console.error('[drops:rollback-store]', error.message) }
-    }
+    return reverted
 }
 
 // Reclama un drop. deps inyectables (tests): addCoins, grantRole,
-// revokeRole, addItem, removeItem. Si el premio externo (monedas/rol/objeto)
-// falla, el reclamo NO se registra y se puede reintentar (reason "api-error").
+// revokeRole, addItem, removeItem.
+// Los premios externos (monedas/rol/objeto/pack) se entregan DESPUÉS de guardar
+// el reclamo, marcado en claimPending: así un fallo de la base de datos o un
+// reinicio a mitad nunca permiten cobrar dos veces. Si la entrega falla seguro,
+// se libera el reclamo y se puede reintentar ("api-error"); si no se sabe si
+// llegó, se queda pendiente para que lo revise el staff ("pending").
 async function claimDrop(client, guildId, code, userId, now = Date.now(), deps = {}) {
     code = String(code || "").toUpperCase()
     userId = String(userId || "")
     if (!code || !userId) return { ok: false, reason: "missing" }
-    const addCoins = deps.addCoins || addBoatCoins
+    const addCoins = flagUncertain(deps.addCoins || addBoatCoins)
     const grantRole = deps.grantRole || grantDropRole
     const revokeRole = deps.revokeRole || revokeDropRole
-    const addItem = deps.addItem || addBoatItem
-    const removeItem = deps.removeItem || removeBoatItem
+    const addItem = flagUncertain(deps.addItem || addBoatItem)
+    const removeItem = flagUncertain(deps.removeItem || removeBoatItem)
     const storeDeps = { addCoins, grantRole, revokeRole, addItem, removeItem,
-        addCash: deps.addStoreCash || addBoatCash,
+        addCash: flagUncertain(deps.addStoreCash || addBoatCash),
         getCash: deps.getStoreCash || (async (g, u) => Number((await getBoatBalance(g, u)).cash)),
         getItem: deps.getStoreItem || getBoatStoreItem,
         getMember: deps.getStoreMember || getStoreMember,
@@ -854,79 +879,86 @@ async function claimDrop(client, guildId, code, userId, now = Date.now(), deps =
         const isRole = drop.kind === "role"
         const isItem = drop.kind === "item"
         const isBundle = drop.kind === "bundle"
-        let bundleGiven = null
-        let bundlePrizes = null
-        let itemDelivery = null
-        let receipts = []
         const prepareItem = deps.prepareItem || ((!deps.addItem || deps.getStoreItem) ? reward => StoreRewards.prepare({
             client, guildId, userId, code, reward, actorId: drop.createdBy,
             deps: { ...storeDeps, grantRole: deps.grantRole || ((c, g, u, r) => setDropRole(c, g, u, r, false, drop.createdBy)) },
         }) : null)
         const deliveryDeps = { addCoins, grantRole, revokeRole, addItem, removeItem, prepareItem }
-        const saveDelivery = async (data, undo) => {
-            try { await client.db.update(guildId, data).exec() }
-            catch (error) {
-                const saved = await fetchDoc(client, guildId, [`drops.${code}`])
-                if (saved?.drops?.[code]?.claims?.includes(userId)) return
-                // Una respuesta perdida puede haber confirmado la escritura.
-                // Compensar solo si se ha podido comprobar que no se guardó.
-                if (saved) await undo()
-                throw error
+        const path = `drops.${code}`
+        // Con la base real la escritura exige que el drop siga existiendo.
+        const write = async (data, guard = {}) => {
+            if (!client.db.model) {
+                await client.db.update(guildId, data).exec()
+                return true
             }
+            const result = await client.db.model.collection.updateOne({ _id: guildId, [path]: { $exists: true }, ...guard }, data)
+            return result.matchedCount > 0
         }
+        const release = () => write({
+            $pull: { [`${path}.claims`]: userId },
+            $unset: { [`${path}.claimTimes.${userId}`]: "", [`${path}.claimPending.${userId}`]: "" },
+        }).catch(error => console.error('[drops:release]', code, userId, error.message))
 
-        if (isCoins) {
+        if (isCoins || isRole || isItem || isBundle) {
+            const prizes = isBundle ? normalizePrizes(drop.prizes) : null
+            let receipts = []
+            let reserved = false
             try {
-                await addCoins(guildId, userId, amount, `Drop ${code}`)
-            } catch {
+                reserved = await write({
+                    $addToSet: { [`${path}.claims`]: userId },
+                    $set: { [`${path}.claimTimes.${userId}`]: Date.now(), [`${path}.claimPending.${userId}`]: Date.now() },
+                }, { [`${path}.claims`]: { $ne: userId }, [`${path}.claims.${Number(drop.maxClaims) - 1}`]: { $exists: false } })
+            } catch (error) {
+                // Todavía no se ha entregado nada: liberar por si llegó a guardarse.
+                console.error('[drops:reserve]', code, userId, error.message)
+                await release()
                 return { ok: false, reason: "api-error", drop }
             }
-            await client.db.update(guildId, {
-                $addToSet: { [`drops.${code}.claims`]: userId },
-                $set: { [`drops.${code}.claimTimes.${userId}`]: Date.now() },
-            }).exec()
-        } else if (isRole) {
-            try {
-                await grantRole(client, guildId, userId, drop.roleId)
-            } catch (e) {
-                return { ok: false, reason: roleClaimReason(e), drop }
+            const current = (await fetchDoc(client, guildId, [path]))?.drops?.[code]
+            const saved = Array.isArray(current?.claims) ? current.claims.map(String) : []
+            if (!reserved || !saved.includes(userId) || saved.length > Number(current.maxClaims)) {
+                if (reserved) await release()
+                return { ok: false, reason: current ? "soldout" : "missing", drop: current || drop }
             }
-            await client.db.update(guildId, {
-                $addToSet: { [`drops.${code}.claims`]: userId },
-                $set: { [`drops.${code}.claimTimes.${userId}`]: Date.now() },
-            }).exec()
-        } else if (isItem) {
+
             try {
-                if (prepareItem) {
-                    itemDelivery = await (await prepareItem({ id: drop.itemId, name: drop.itemName, qty: amount }))()
-                    receipts = [itemDelivery.receipt]
-                } else await addItem(guildId, userId, drop.itemId, amount)
+                if (isCoins) await addCoins(guildId, userId, amount, `Drop ${code}`)
+                else if (isRole) await grantRole(client, guildId, userId, drop.roleId)
+                else if (isItem && prepareItem) {
+                    receipts = [(await (await prepareItem({ id: drop.itemId, name: drop.itemName, qty: amount }))()).receipt]
+                } else if (isItem) await addItem(guildId, userId, drop.itemId, amount)
+                else {
+                    const granted = await grantBundlePrizes(client, guildId, userId, code, prizes, deliveryDeps)
+                    if (!granted.ok) throw Object.assign(new Error(granted.reason), { claimReason: granted.reason, uncertain: granted.uncertain })
+                    receipts = granted.given.store.map(delivery => delivery.receipt)
+                }
             } catch (e) {
-                return { ok: false, reason: roleClaimReason(e), drop }
+                if (e?.uncertain) {
+                    console.error('[drops:pending] Revisar entrega', code, userId, e.message)
+                    return { ok: false, reason: "pending", drop: current }
+                }
+                await release()
+                return { ok: false, reason: e?.claimReason || roleClaimReason(e), drop }
             }
-            try { await saveDelivery({
-                $addToSet: { [`drops.${code}.claims`]: userId },
-                $set: { [`drops.${code}.claimTimes.${userId}`]: Date.now(), [`drops.${code}.claimReceipts.${userId}`]: receipts },
-            }, () => itemDelivery ? itemDelivery.revert() : removeItem(guildId, userId, drop.itemId, amount)) }
-            catch { return { ok: false, reason: 'api-error', drop } }
-        } else if (isBundle) {
-            const prizes = normalizePrizes(drop.prizes)
-            const granted = await grantBundlePrizes(client, guildId, userId, code, prizes, deliveryDeps)
-            if (!granted.ok) return { ok: false, reason: granted.reason, drop }
-            receipts = granted.given.store.map(delivery => delivery.receipt)
-            const inc = prizes.xp > 0 ? { $inc: {
+
+            const inc = prizes?.xp > 0 ? { $inc: {
                 [`users.${userId}.xp`]: prizes.xp,
                 [`users.${userId}.monthlyXP`]: prizes.xp,
                 [`users.${userId}.dailyXP`]: prizes.xp,
             } } : {}
-            try { await saveDelivery({
-                $addToSet: { [`drops.${code}.claims`]: userId },
-                $set: { [`drops.${code}.claimTimes.${userId}`]: Date.now(), [`drops.${code}.claimReceipts.${userId}`]: receipts },
-                ...inc,
-            }, () => revertBundlePrizes(client, guildId, userId, code, granted.given, deliveryDeps)) }
-            catch { return { ok: false, reason: 'api-error', drop } }
-            bundleGiven = granted.given
-            bundlePrizes = prizes
+            try {
+                await write({
+                    $unset: { [`${path}.claimPending.${userId}`]: "" },
+                    ...(receipts.length ? { $set: { [`${path}.claimReceipts.${userId}`]: receipts } } : {}),
+                    ...inc,
+                })
+            } catch (error) {
+                // Entregado, pero sin cerrar el recibo: se queda pendiente de revisar.
+                console.error('[drops:pending] Entregado sin confirmar', code, userId, error.message)
+                if (prizes?.xp > 0) return { ok: false, reason: "pending", drop: current }
+            }
+            const final = (await fetchDoc(client, guildId, [path]))?.drops?.[code] || current
+            return { ok: true, amount, drop: final, claimsLeft: claimsLeft(final) }
         } else {
             await client.db.update(guildId, {
                 $addToSet: { [`drops.${code}.claims`]: userId },
@@ -940,39 +972,21 @@ async function claimDrop(client, guildId, code, userId, now = Date.now(), deps =
         }
 
         // Verificación tras escribir: si una carrera entre procesos llenó el
-        // cupo, se compensa en vez de regalar de más (reembolso / quitar rol
-        // u objeto).
+        // cupo, se compensa en vez de regalar de más.
         const after = await fetchDoc(client, guildId, [`drops.${code}`, `users.${userId}.xp`])
         if (!after) return { ok: false, reason: 'api-error', drop }
         const fresh = after?.drops?.[code]
         const freshClaims = Array.isArray(fresh?.claims) ? fresh.claims.map(String) : []
         if (!fresh || freshClaims.length > Number(fresh.maxClaims) || !freshClaims.includes(userId)) {
-            const xpToRevert = isBundle ? (bundlePrizes?.xp || 0)
-                : (!isCoins && !isRole && !isItem) ? amount : 0
-            const revert = { $pull: { [`drops.${code}.claims`]: userId }, $unset: { [`drops.${code}.claimTimes.${userId}`]: "", [`drops.${code}.claimReceipts.${userId}`]: "" } }
-            if (xpToRevert > 0) {
-                revert.$inc = {
-                    [`users.${userId}.xp`]: -xpToRevert,
-                    [`users.${userId}.monthlyXP`]: -xpToRevert,
-                    [`users.${userId}.dailyXP`]: -xpToRevert,
-                }
-            }
-            await client.db.update(guildId, revert).exec().catch(() => {})
-            if (isCoins) {
-                try { await addCoins(guildId, userId, -amount, `Reembolso drop ${code}`) } catch {}
-            }
-            if (isRole && fresh?.roleId) {
-                try { await revokeRole(client, guildId, userId, fresh.roleId) } catch {}
-            }
-            if (isItem && fresh?.itemId) {
-                try {
-                    if (itemDelivery) await itemDelivery.revert()
-                    else await removeItem(guildId, userId, fresh.itemId, amount)
-                } catch {}
-            }
-            if (isBundle && bundleGiven) {
-                await revertBundlePrizes(client, guildId, userId, code, bundleGiven, { addCoins, revokeRole, removeItem })
-            }
+            await client.db.update(guildId, {
+                $pull: { [`drops.${code}.claims`]: userId },
+                $unset: { [`drops.${code}.claimTimes.${userId}`]: "" },
+                $inc: {
+                    [`users.${userId}.xp`]: -amount,
+                    [`users.${userId}.monthlyXP`]: -amount,
+                    [`users.${userId}.dailyXP`]: -amount,
+                },
+            }).exec().catch(() => {})
             return { ok: false, reason: "soldout", drop: fresh || drop }
         }
 

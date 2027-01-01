@@ -3,9 +3,9 @@ const { base, renderPageMeta, escapeHtml } = require('./page-meta')
 function renderDropStaffPage({ title, status, code, created, creator, elapsed, claimed, capacity, page, pages, members, details, publicUrl, staffUrl, drops, expiresAt, expiryLabel }) {
     const e = escapeHtml
     const pageUrl = n => e(staffUrl + '&claimsPage=' + n)
-    const rows = members.map(({ id, name, avatar, date }) => {
+    const rows = members.map(({ id, name, avatar, date, pending }) => {
         const safeAvatar = /^https:\/\/cdn\.discordapp\.com\//.test(avatar || '') ? avatar : '/assets/avatar.png'
-        return '<tr><td><div class="member"><img src="' + e(safeAvatar) + '" width="36" height="36" loading="lazy" decoding="async" alt=""><div><strong>' + e(name || id) + '</strong><small>' + e(id) + '</small></div></div></td><td>' + e(date || 'Sin fecha registrada') + '</td></tr>'
+        return '<tr><td><div class="member"><img src="' + e(safeAvatar) + '" width="36" height="36" loading="lazy" decoding="async" alt=""><div><strong>' + e(name || id) + '</strong><small>' + e(id) + '</small></div></div></td><td>' + e(date || 'Sin fecha registrada') + (pending ? '<br><strong>Entrega por comprobar</strong>' : '') + '</td></tr>'
     }).join('')
     const list = drops.map(drop => `
         <li><a href="${e(drop.url)}"${drop.code === code ? ' aria-current="page"' : ''}>

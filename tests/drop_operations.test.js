@@ -135,3 +135,24 @@ test('instalación y reversión cambian únicamente el comando drops del servido
         assert.deepEqual(commands,[{id:'11',name:'otro',type:1},...(before?[before]:[])])
     }
 })
+
+test('con Mongo real, reclamos simultáneos de monedas respetan el cupo y pagan una vez a cada persona',{skip:!uri},async t=>{
+    const mongoose=require('mongoose'),dbName='drops_pay_'+require('node:crypto').randomUUID().replaceAll('-','')
+    const con=await mongoose.createConnection(uri,{dbName}).asPromise()
+    t.after(async()=>{await con.dropDatabase();await con.close()})
+    const collection=con.collection('servers'),guild='g'
+    await collection.insertOne({_id:guild,users:{},drops:{}})
+    const client={db:{model:{collection},
+        fetch:id=>({exec:()=>collection.findOne({_id:id})}),
+        update:(id,data)=>({exec:()=>collection.updateOne({_id:id},data)})}}
+    const {code}=await Drops.createDrop(client,guild,{kind:'coins',amount:10,maxClaims:3,durationMin:60,boatAvailable:true})
+    const paid=[]
+    const users=['1','2','3','4','5','1','2']
+    const results=await Promise.all(users.map(u=>Drops.claimDrop(client,guild,code,u,Date.now(),{addCoins:async(g,user)=>{paid.push(user)}})))
+    assert.equal(results.filter(r=>r.ok).length,3)
+    assert.equal(new Set(paid).size,3)
+    assert.equal(paid.length,3)
+    const drop=(await collection.findOne({_id:guild})).drops[code]
+    assert.equal(drop.claims.length,3)
+    assert.deepEqual(drop.claimPending,{})
+})
