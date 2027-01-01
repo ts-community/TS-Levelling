@@ -14,6 +14,8 @@ Bot de niveles para Discord desarrollado y adaptado para **TS Community** a part
 * 🌐 Leaderboard web con estadísticas y records.
 * 🗄️ Persistencia de datos mediante MongoDB.
 
+El acceso con Discord se comparte entre Niveles y Drops mediante una cookie del dominio `.tscommunity.es`. La sesión dura 30 días de inactividad y se amplía al usar las páginas autenticadas; los tokens de Discord se renuevan en el servidor sin pedir otro inicio de sesión. Cerrar sesión invalida el acceso compartido. Las sesiones antiguas aún vigentes se amplían al volver a usarlas.
+
 ## Gestión de antigüedad
 
 Con el permiso **Administrador**, usa:
@@ -68,6 +70,10 @@ El comando `/top` muestra la clasificación del servidor, con paginación y vist
 </div>
 
 Cada estadística tiene su propio ranking, como el de XP total o el de Poketwo mostrado arriba.
+
+En Pokétwo, al adelantar a otro usuario en el ranking con al menos 10 capturas, el bot responde al mensaje de captura con el nuevo puesto. El aviso muestra las menciones de ambos y solo notifica a quien adelanta. Si se adelanta a varios a la vez, se agrupan en un solo mensaje.
+
+Counting tiene el mismo aviso a partir de 10 números válidos, como respuesta al número que provoca el adelantamiento. Los avisos del bot se ignoran al comprobar el número anterior para que el recuento continúe.
 
 ## ⭐ Sistema de Records
 

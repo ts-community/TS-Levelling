@@ -4,6 +4,8 @@ const Tools = require("../../classes/Tools.js")
 const config = require("../../config.json")
 const recordsConfig = require("../../config/records.js")
 const tracker = require("../../classes/RecordTracker.js")
+const statOvertake = require("../../classes/StatOvertake.js")
+const countingMessages = require("../../classes/CountingMessages.js")
 const { getTenureTimestamp } = require("../../classes/Tenure.js")
 
 // Helpers compartidos (viven en RecordTracker para que grantRecord pueda
@@ -142,8 +144,7 @@ async runInner(client, message, tools) {
             || recordsConfig.allRecords().find(x => x.record.id === "counting")?.record.mechanic.channelId
         let previousCountingMessage = null
         if (String(message.channelId) === String(countingId) && message.channel?.messages?.fetch) {
-            previousCountingMessage = await message.channel.messages.fetch({ limit: 1, before: message.id })
-                .then(messages => messages.first?.() || null)
+            previousCountingMessage = await countingMessages.findPrevious(message, client.user?.id)
                 .catch(() => null)
         }
         const isCounting = tracker.isCountingMessage(message, countingId, previousCountingMessage)
@@ -156,7 +157,15 @@ async runInner(client, message, tools) {
         const progressUpdate = { $set: { [`users.${author}.streak`]: streakUpdate } }
         progressUpdate.$inc = { [channelKey]: 1 }
         if (isCounting) progressUpdate.$inc[`users.${author}.countingSent`] = 1
-        client.db.update(message.guild.id, progressUpdate).exec().catch(() => {})
+        const progressWrite = client.db.update(message.guild.id, progressUpdate,
+            isCounting ? { returnDocument: 'before' } : undefined).exec()
+        if (isCounting) {
+            const before = await progressWrite.catch(() => null)
+            // Discord no debe retener el candado del autor ni frenar los récords.
+            void statOvertake.announce(message, before, author, 'countingSent').catch(() => {})
+        } else {
+            progressWrite.catch(() => {})
+        }
 
         // Snapshot en memoria para comprobar umbrales sin otra lectura.
         // Si era stale, userData ya es el valor post-flip (1): no sumar otra vez.

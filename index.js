@@ -578,6 +578,7 @@ client.on("clientReady", () => {
 const voiceSessions = new Map()
 const recordTracker = require("./classes/RecordTracker.js")
 const recordsCatalog = require("./config/records.js")
+const poketwoOvertake = require("./classes/PoketwoOvertake.js")
 
 // Envía el anuncio V2 de los desbloqueos recién concedidos (uno solo aunque
 // sean varios). Silencioso si no hay canal o permisos.
@@ -660,9 +661,7 @@ async function handlePoketwoCatch(message) {
         client.emit('christmasRecord', { type: 'pokemon', user: catcherId, guild: message.guild.id,
             id: message.id, at: message.createdTimestamp })
 
-        await client.db.update(message.guild.id, {
-            $inc: { [`users.${catcherId}.pokemonCaught`]: 1 }
-        }).exec().catch(() => null)
+        await poketwoOvertake.recordCatch(client, message, catcherId).catch(() => null)
 
         const fresh = await client.db.fetch(message.guild.id).exec().catch(() => null)
         const userData = fresh?.users?.[catcherId] || { pokemonCaught: 1 }

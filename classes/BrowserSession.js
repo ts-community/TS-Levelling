@@ -9,7 +9,15 @@ if (dropsHostname) hosts.set(dropsHostname, 'https://' + dropsHostname)
 hosts.set('tscommunity.es', 'https://tscommunity.es')
 
 function sessionId(req) {
-    return parse(req.headers.cookie || '').polaris
+    return sessionIds(req)[0]
+}
+
+function sessionIds(req) {
+    // Pueden coexistir una cookie antigua del host y la compartida del dominio.
+    // cookie.parse conserva solo la primera, que a veces ya está caducada.
+    const ids = [...new Set(String(req.headers.cookie || '').split(';')
+        .map(part => parse(part.trim()).polaris).filter(id => id && id.length <= 128))].slice(0, 5)
+    return Object.hasOwn(req, 'authSessionId') ? ids.filter(id => id === req.authSessionId) : ids
 }
 
 // Internal staff routes authenticate separately and are mounted before this guard.
@@ -31,8 +39,15 @@ function calendarToken(req) {
     return id ? createHmac('sha256', secret).update('navidad:' + id).digest('hex') : ''
 }
 function verifyCalendarToken(req) {
-    const expected = calendarToken(req)
     const token = req.get('X-CSRF-Token') || ''
-    return !!expected && /^[0-9a-f]{64}$/.test(token) && timingSafeEqual(Buffer.from(token), Buffer.from(expected))
+    if (!/^[0-9a-f]{64}$/.test(token)) return false
+    for (const id of sessionIds(req)) {
+        const expected = createHmac('sha256', secret).update('navidad:' + id).digest('hex')
+        if (timingSafeEqual(Buffer.from(token), Buffer.from(expected))) {
+            req.authSessionId = id
+            return true
+        }
+    }
+    return false
 }
-module.exports = { csrfGuard, sessionId, calendarToken, verifyCalendarToken }
+module.exports = { csrfGuard, sessionId, sessionIds, calendarToken, verifyCalendarToken }

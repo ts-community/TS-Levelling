@@ -77,8 +77,9 @@ function createFakeDb(overrides = {}) {
         fetch: (id) => ({
             exec: async () => deepClone(doc)
         }),
-        update: (id, data) => ({
+        update: (id, data, options) => ({
             exec: async () => {
+                const before = options?.returnDocument === 'before' ? deepClone(doc) : null
                 if (data.$set) for (const [p, v] of Object.entries(data.$set)) setPath(doc, p, v)
                 if (data.$inc) {
                     for (const [p, v] of Object.entries(data.$inc)) {
@@ -93,7 +94,7 @@ function createFakeDb(overrides = {}) {
                     }
                 }
                 if (data.$unset) for (const p of Object.keys(data.$unset)) unsetPath(doc, p)
-                return doc
+                return before || doc
             }
         }),
         create: async (data) => { if (data._id) doc._id = data._id }
@@ -447,5 +448,115 @@ test('slow record notifications do not hold the author XP lock', async () => {
         if (run) await run
         tracker.grantRecord = grant
         tracker.sendBatchedUnlocks = send
+    }
+})
+
+function makeCountingHarness(countingSent = 10) {
+    const channelId = require('../config/records').CHANNELS.countingChannelId
+    const h = makeHarness({ users: {
+        u1: { xp: 1000, countingSent, cooldown: NOW + 100000, records: { 'counting:10': true } },
+        u2: { xp: 2000, countingSent, records: { 'counting:10': true } },
+    } }, {}, { channelId })
+    h.client.user = { id: 'our-bot' }
+    h.history = [{ id: '100', content: '100', author: { id: 'u2', bot: false } }]
+    h.replies = []
+    h.message.id = '101'
+    h.message.content = '101'
+    h.history.push({ ...h.message })
+    h.message.channel.messages = { fetch: async ({ before, limit }) => new Map(h.history
+        .filter(message => BigInt(message.id) < BigInt(before))
+        .sort((a, b) => Number(BigInt(b.id) - BigInt(a.id)))
+        .slice(0, limit).map(message => [message.id, message])) }
+    h.message.reply = async payload => {
+        h.replies.push({ messageId: h.message.id, ...payload })
+        h.history.push({ id: String(BigInt(h.message.id) + 1n), ...payload,
+            author: { id: h.client.user.id, bot: true }, reference: { messageId: h.message.id } })
+    }
+    return h
+}
+
+test('Counting: un número válido que adelanta responde con ambos @ y ping solo al autor', async () => {
+    const h = makeCountingHarness()
+    await h.run()
+    assert.equal(h.db.doc.users.u1.countingSent, 11)
+    assert.equal(h.replies.length, 1)
+    assert.equal(h.replies[0].messageId, '101')
+    assert.equal(h.replies[0].content, '<@u1> ha adelantado a <@u2> en Counting y se coloca en el **puesto #1**, con **11 números válidos**.')
+    assert.deepEqual(h.replies[0].allowedMentions, { parse: [], users: ['u1'], roles: [], repliedUser: false })
+    assert.equal(h.db.doc.users.u1.xp, 1000, 'también funciona con el XP en cooldown')
+})
+
+test('Counting: el aviso no impide contar el siguiente número ni repite el cruce', async () => {
+    const h = makeCountingHarness()
+    await h.run()
+    h.message.id = '103'
+    h.message.content = '102'
+    h.history.push({ ...h.message })
+    await h.run()
+    assert.equal(h.db.doc.users.u1.countingSent, 12)
+    assert.equal(h.replies.length, 1)
+})
+
+test('Counting: solo anuncia desde el décimo número válido', async () => {
+    for (const [previous, expected] of [[8, 0], [9, 1]]) {
+        const h = makeCountingHarness(previous)
+        await h.run()
+        assert.equal(h.db.doc.users.u1.countingSent, previous + 1)
+        assert.equal(h.replies.length, expected)
+    }
+})
+
+test('Counting: texto y números incorrectos no incrementan ni anuncian', async () => {
+    for (const content of ['103', '101abc', 'hola']) {
+        const h = makeCountingHarness()
+        h.message.content = content
+        await h.run()
+        assert.equal(h.db.doc.users.u1.countingSent, 10)
+        assert.deepEqual(h.replies, [])
+    }
+})
+
+test('Counting: sin mejora de puesto no anuncia', async () => {
+    const h = makeCountingHarness()
+    h.db.doc.users.u2.countingSent = 20
+    await h.run()
+    assert.equal(h.db.doc.users.u1.countingSent, 11)
+    assert.deepEqual(h.replies, [])
+})
+
+test('Counting: un fallo de envío conserva el progreso', async () => {
+    const h = makeCountingHarness()
+    h.message.reply = async () => { throw Error('sin permisos') }
+    await h.run()
+    assert.equal(h.db.doc.users.u1.countingSent, 11)
+    assert.equal(h.db.doc.users.u1.messages, 1)
+})
+
+test('Counting: un fallo al guardar no anuncia el adelantamiento', async () => {
+    const h = makeCountingHarness()
+    const update = h.db.update
+    h.db.update = (id, data, options) => data.$inc?.['users.u1.countingSent']
+        ? { exec: async () => { throw Error('offline') } }
+        : update(id, data, options)
+    await h.run()
+    assert.equal(h.db.doc.users.u1.countingSent, 10)
+    assert.deepEqual(h.replies, [])
+})
+
+test('Counting: un envío lento no retiene el candado del autor', async () => {
+    const h = makeCountingHarness()
+    let release, started = false, done = false
+    const gate = new Promise(resolve => { release = resolve })
+    h.message.reply = async () => { started = true; await gate }
+    const run = h.run().then(() => { done = true })
+    try {
+        await flush()
+        await flush()
+        assert.equal(started, true)
+        assert.equal(done, true)
+        assert.equal(h.db.doc.users.u1.countingSent, 11)
+    } finally {
+        release()
+        await run
     }
 })

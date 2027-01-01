@@ -3,7 +3,7 @@
 const express = require('express')
 require('express-async-errors')
 const { defaultGuildReads, parseWebJSON, responsePolicy, requestLimit, dropPrivacy, webError } = require('./app/http-policy')
-const { csrfGuard, sessionId } = require('./classes/BrowserSession')
+const { csrfGuard } = require('./classes/BrowserSession')
 const Christmas = require('./classes/ChristmasCalendar')
 const compression = require('compression')
 const timeout = require('connect-timeout')
@@ -29,7 +29,7 @@ const auth = require('./config.json')
 const curvePresets = require('./json/curve_presets.json')
 const schemaData = require("./database_schema.js")
 
-function createWebApp(client, { authDB, rest, preload = true }) {
+function createWebApp(client, { authDB, rest, preload = true, oauthRequest = (...args) => fetch(...args), sessionNow = Date.now }) {
 
 const app = express();
 const tools = Tools.global
@@ -45,9 +45,15 @@ app.use(csrfGuard)
 
 
 const siteURL = tools.WEBSITE
-
-// discord endpoints
-const discordAPI = "https://discord.com/api/v9/"
+const sessions = require('./classes/DiscordSessions')({
+    authDB, siteURL, dropsHostname: Drops.dropsHostname(),
+    clientId: process.env.DISCORD_ID, clientSecret: process.env.DISCORD_SECRET,
+    request: oauthRequest, now: sessionNow,
+    onClose(token) {
+        delete discordCache[token.access_token]
+        discordUserCache.delete(token.access_token)
+    },
+})
 
 // discord perms
 // kept as BigInt on purpose - guild.permissions can exceed Number.MAX_SAFE_INTEGER for users with lots of perms,
@@ -1530,74 +1536,28 @@ app.get("/api/xp/:id", cors(), async function(req, res) {
 // ======= WELCOME TO THE DISCORD AUTHORIZATION SECTION OF THE CODE! ======= \\
 // ========================================================================= \\
 
-// Dominio padre compartido entre la web y el subdominio de drops, para que
-// la cookie de sesión valga en ambos.
-function sharedCookieDomain() {
-    const dropsHost = Drops.dropsHostname()
-    if (!dropsHost) return undefined
-    let siteHost
-    try { siteHost = new URL(siteURL).hostname } catch { return undefined }
-    const a = siteHost.split(".").reverse(), b = dropsHost.split(".").reverse()
-    const common = []
-    for (let i = 0; i < Math.min(a.length, b.length) && a[i] === b[i]; i++) common.push(a[i])
-    return common.length >= 2 ? "." + common.reverse().join(".") : undefined
-}
-
 require('./app/discord-login').registerDiscordLogin(app, {
-    siteURL, clientId: process.env.DISCORD_ID, clientSecret: process.env.DISCORD_SECRET, storeAuthToken
+    siteURL, clientId: process.env.DISCORD_ID, clientSecret: process.env.DISCORD_SECRET, storeAuthToken,
+    request: oauthRequest, now: sessionNow,
 })
 
-function storeAuthToken(res, tokens, next) {
-    // id de sesión aleatorio criptográfico (antes se armaba con Math.random + la hora)
-    let randomID = require("crypto").randomBytes(32).toString("hex")
-    let expiration = Date.now() + (1000 * tokens.expires_in) // when the token expires (one week)
-    authDB.delete({ expires: { $lt: Date.now() } }).catch(e => console.warn('Error al limpiar sesiones', e.name)) // clear expired tokens
-    authDB.create({ _id: randomID, access_token: tokens.access_token, refresh_token: tokens.refresh_token, expires: expiration }).then((data) => {
-        // Evita que una cookie host-only antigua de niveles.tscommunity.es
-        // prevalezca sobre la cookie compartida al volver desde drops.
-        res.clearCookie("polaris")
-        res.cookie("polaris", randomID, {
-            expires: new Date(expiration),
-            domain: sharedCookieDomain(),
-            httpOnly: true,
-            sameSite: "lax",
-            secure: String(siteURL).startsWith("https://"),
-        });
-        if (next) { // vuelve a donde estaba (p. ej. el drop), en el subdominio de drops si es una ruta de drop
-            const dropsHost = Drops.dropsHostname()
-            // Ruta completa o corta del subdominio. Así el login vuelve al
-            // drop en el dominio correcto y sí se reclama.
-            if (next.startsWith(Christmas.path + "?dia=") && /^(?:[1-9]|1[0-4])$/.test(next.slice(Christmas.path.length + 5))) {
-                return sendRedirect(res, Christmas.base + next.slice(Christmas.path.length))
-            }
-            if (next === Christmas.path) return sendRedirect(res, Christmas.base)
-            return sendRedirect(res, Drops.isDropWebPath(next) && dropsHost ? `https://${dropsHost}${next}` : next)
+async function storeAuthToken(res, tokens, next) {
+    await sessions.create(res, tokens)
+    if (next) { // vuelve a donde estaba (p. ej. el drop), en el subdominio de drops si es una ruta de drop
+        const dropsHost = Drops.dropsHostname()
+        // Ruta completa o corta del subdominio. Así el login vuelve al
+        // drop en el dominio correcto y sí se reclama.
+        if (next.startsWith(Christmas.path + "?dia=") && /^(?:[1-9]|1[0-4])$/.test(next.slice(Christmas.path.length + 5))) {
+            return sendRedirect(res, Christmas.base + next.slice(Christmas.path.length))
         }
-        sendRedirect(res, "/?authorized") // sweet, back to the homepage
-    }).catch((e) => { console.error(e); sendRedirect(res, "/") })
+        if (next === Christmas.path) return sendRedirect(res, Christmas.base)
+        return sendRedirect(res, Drops.isDropWebPath(next) && dropsHost ? `https://${dropsHost}${next}` : next)
+    }
+    return sendRedirect(res, "/?authorized")
 }
 
-/* STEP 4
-Everything's in place, so now we can make requests using the token!
-But first we need a way to check if the client's token matches up with the one on our server
-Also, "token" no longer sounds like a word to me */
-let tokenCache = {} // cache tokens to speed things up a little
-let closedSessions = {} // sesiones cerradas: una lectura de la base de datos en curso no debe reactivarlas
-async function getDiscordToken(token) {
-    if (!token || closedSessions[token]) return null
-    let foundCache = tokenCache[token] // check the cache for the token stuff
-    if (foundCache && foundCache.expires > Date.now()) return foundCache // if it exists, send that instead of checking the database
-    return await authDB.fetch(token).then(data => { // otherwise, check the database
-        if (data && data.access_token && data.expires > Date.now() && !closedSessions[token]) { // if a token was found, cache and return it
-            tokenCache[token] = data
-            return data
-        }
-        else return null // if no token was found, return nothing
-    }).catch(e => null)
-}
-
-/* STEP 5
-Now we can make requests to Discord to get the client's stuff! */
+// Los tokens y su renovación viven en DiscordSessions; aquí se cachean
+// solamente los datos de usuario y servidores devueltos por Discord.
 let discordCache = {} // cache data to prevent rate limits
 const discordUserCache = require('./classes/AsyncCache')({ ttl: 60000 })
 let discordPending = {} // sesión -> consulta a Discord en curso
@@ -1606,12 +1566,11 @@ let discordPending = {} // sesión -> consulta a Discord en curso
 const cleanup = setInterval(() => {
     const now = Date.now()
     for (const k of Object.keys(discordCache)) if (discordCache[k].expires < now) delete discordCache[k]
-    for (const k of Object.keys(tokenCache)) if (tokenCache[k].expires < now) delete tokenCache[k]
-    for (const k of Object.keys(closedSessions)) if (closedSessions[k].expires < now) delete closedSessions[k]
+    sessions.cleanup()
 }, 60 * 1000).unref()
 
 async function getDiscordInfo(req, userOnly, singleGuildLookup = false) {
-    let token = await getDiscordToken(sessionId(req)) // get discord's tokens using the token in their cookies
+    let token = await sessions.resolve(req)
     if (!token) return userOnly ? null : [null, null]
 
     // La clave tiene que ser un string único por sesión. Antes era el propio objeto
@@ -1671,31 +1630,7 @@ async function fetchDiscordInfo(token, singleGuildLookup, userOnly) {
 /* STEP 6
 If the client wants to log out, we should probably respect that and delete their stuff */
 async function endSession(req, res) {
-    const sessionID = sessionId(req)
-    const token = await getDiscordToken(sessionID)
-
-    // La cookie es de .tscommunity.es: para borrarla hay que repetir el dominio.
-    res.clearCookie("polaris", { domain: sharedCookieDomain() })
-    res.clearCookie("polaris") // por si quedó alguna antigua sin dominio
-    if (!sessionID || !token) return
-
-    // La sesión deja de valer también en el servidor, no solo en el navegador.
-    closedSessions[sessionID] = { expires: token.expires }
-    delete tokenCache[sessionID]
-    delete discordCache[token.access_token]
-    discordUserCache.delete(token.access_token)
-    await authDB.delete({ _id: sessionID })
-
-    fetch(discordAPI + "oauth2/token/revoke", {
-        method: "POST",
-        headers: { "Content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-            client_id: process.env.DISCORD_ID,
-            client_secret: process.env.DISCORD_SECRET,
-            token: token.access_token
-        })
-    }).catch(console.error)
-
+    await sessions.close(req, res)
 }
 
 app.get("/logout", async function(req, res) {
@@ -1732,7 +1667,7 @@ return app
 module.exports = function startWebServer(client) {
     const Model = require('./classes/DatabaseModel.js')
     const schema = new mongoose.Schema({
-        _id: String, access_token: String, refresh_token: String, expires: Number
+        _id: String, createdAt: Number, access_token: String, refresh_token: String, expires: Number, sessionExpires: Number
     }, { collection: 'auth' })
     const app = createWebApp(client, {
         authDB: new Model('auth', schema),
