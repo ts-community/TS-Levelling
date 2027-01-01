@@ -691,3 +691,14 @@ test("unlocked period tiers stay done when the new period starts at 0", () => {
         command.getProgress(byId.streak, { streak: { current: 2, max: 30 } }, null, commafy), commafy)
     assert.ok(block.includes("- 3/3 fases"), block.split("\n")[0])
 })
+test("la racha continúa en los cambios de hora de Madrid", () => {
+    const next = (lastDay, now) => tracker.computeStreakUpdate({ current: 9, max: 9, lastDay }, new Date(now)).current
+    // Marzo: el domingo dura 23 h; lunes a las 00:30
+    assert.equal(next("2027-03-28", "2027-03-28T22:30:00Z"), 10)
+    assert.equal(next("2027-03-27", "2027-03-28T22:30:00Z"), 1)
+    // Octubre: el domingo dura 25 h; ese mismo domingo a las 23:30
+    assert.equal(next("2027-10-30", "2027-10-31T22:30:00Z"), 10)
+    assert.equal(next("2027-10-31", "2027-10-31T22:30:00Z"), 9)
+    // Cambio de año
+    assert.equal(next("2026-12-31", "2026-12-31T23:30:00Z"), 10)
+})

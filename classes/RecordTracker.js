@@ -56,7 +56,11 @@ function getMadridHour(date = new Date()) {
 
 // Ayer en Madrid (para saber si la racha sigue o se rompe).
 function getMadridYesterday(date = new Date()) {
-    return getMadridDay(new Date(date.getTime() - 24 * 60 * 60 * 1000))
+    // Se resta un día al calendario, no 24 h: los días de cambio de hora duran
+    // 23 o 25 h y restar 24 h se saltaba un día (o no llegaba a cambiar de día).
+    const day = new Date(getMadridDay(date) + "T00:00:00Z")
+    day.setUTCDate(day.getUTCDate() - 1)
+    return day.toISOString().slice(0, 10)
 }
 
 function getMadridMonth(date = new Date()) {
